@@ -1145,6 +1145,7 @@ const DEFAULT_MODEL_TIMELINE = [
   { date: new Date('2026-07-01'), model: 'claude-fable-5' },
   { date: new Date('2026-08-01'), model: 'claude-opus-5-5' },
   { date: new Date('2026-09-01'), model: 'claude-sonnet-5-5' },
+  { date: new Date('2026-09-15'), model: 'claude-haiku-5-5' },
   { date: new Date('2026-10-01'), model: 'claude-fable-5-1' },
 ];
 

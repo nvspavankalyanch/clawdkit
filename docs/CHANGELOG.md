@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.4.8] - 2026-10-23
+
+### Maintenance
+- **claude-haiku-5-5 added to model timeline** — was missing from the 5.x generation entries added in v1.4.7
+
 ## [1.4.7] - 2026-10-23
 
 ### Maintenance
