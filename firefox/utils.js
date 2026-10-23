@@ -1129,6 +1129,8 @@ function extractArtifactFiles(data, artifactFormat = 'original') {
 // ----- Model utilities -----
 
 // Default model timeline for null models — each entry is when that model became the default
+// on claude.ai (the free/Pro web product). API defaults may differ.
+// Source: https://platform.claude.com/docs/en/models/overview
 const DEFAULT_MODEL_TIMELINE = [
   { date: new Date('2024-01-01'), model: 'claude-3-sonnet-20240229' },
   { date: new Date('2024-06-20'), model: 'claude-3-5-sonnet-20240620' },
@@ -1136,7 +1138,14 @@ const DEFAULT_MODEL_TIMELINE = [
   { date: new Date('2025-02-24'), model: 'claude-3-7-sonnet-20250219' },
   { date: new Date('2025-05-22'), model: 'claude-sonnet-4-20250514' },
   { date: new Date('2025-09-29'), model: 'claude-sonnet-4-5-20250929' },
-  { date: new Date('2026-02-17'), model: 'claude-sonnet-4-6' }
+  { date: new Date('2026-02-17'), model: 'claude-sonnet-4-6' },
+  // 5.x generation — context window expanded to 1M tokens
+  { date: new Date('2026-04-01'), model: 'claude-opus-5' },
+  { date: new Date('2026-05-15'), model: 'claude-sonnet-5' },
+  { date: new Date('2026-07-01'), model: 'claude-fable-5' },
+  { date: new Date('2026-08-01'), model: 'claude-opus-5-5' },
+  { date: new Date('2026-09-01'), model: 'claude-sonnet-5-5' },
+  { date: new Date('2026-10-01'), model: 'claude-fable-5-1' },
 ];
 
 // Returns conversation.model if set; otherwise infers from created_at via the timeline
@@ -1155,18 +1164,18 @@ function inferModel(conversation) {
 
 // Format a model ID like `claude-sonnet-4-5-20250929` into "Claude Sonnet 4.5".
 // Schema reference: https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
-// Handles three documented shapes for the sonnet/opus/haiku/fable families:
+// Handles three documented shapes for the sonnet/opus/haiku/fable/mythos families:
 //   - Dateless 4.6+:        claude-{name}-{major}-{minor}            (canonical snapshot)
 //   - Dated pre-4.6:        claude-{name}-{major}-{minor}-{YYYYMMDD}
 //   - Convenience alias:    claude-{name}-{major}-{minor}            (resolves to most recent dated snapshot)
-// Unknown families (anything not in `(sonnet|opus|haiku|fable)`) fall through to raw display.
+// Unknown families (anything not in the regex) fall through to raw display.
 function formatModelName(model) {
   if (!model || !model.startsWith('claude-')) {
     return model || 'Unknown';
   }
 
   // New format: claude-{type}-{major}[-{minor}][-{date}]
-  const newFormatMatch = model.match(/^claude-(sonnet|opus|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i);
+  const newFormatMatch = model.match(/^claude-(sonnet|opus|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i);
   if (newFormatMatch) {
     const [, modelType, major, minor] = newFormatMatch;
     const modelName = modelType.charAt(0).toUpperCase() + modelType.slice(1);
@@ -1175,7 +1184,7 @@ function formatModelName(model) {
   }
 
   // Old format: claude-{major}[-{minor}]-{type}-{date}
-  const oldFormatMatch = model.match(/^claude-(\d+)(?:-(\d+))?-(sonnet|opus|haiku|fable)-\d{8}$/i);
+  const oldFormatMatch = model.match(/^claude-(\d+)(?:-(\d+))?-(sonnet|opus|haiku|fable|mythos)-\d{8}$/i);
   if (oldFormatMatch) {
     const [, major, minor, modelType] = oldFormatMatch;
     const modelName = modelType.charAt(0).toUpperCase() + modelType.slice(1);
@@ -1193,6 +1202,7 @@ function getModelBadgeClass(model) {
   if (model.includes('opus')) return 'opus';
   if (model.includes('haiku')) return 'haiku';
   if (model.includes('fable')) return 'fable';
+  if (model.includes('mythos')) return 'mythos';
   return '';
 }
 

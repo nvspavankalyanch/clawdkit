@@ -14,7 +14,7 @@
 
 	CC.CONST = Object.freeze({
 		CACHE_WINDOW_MS: 5 * 60 * 1000,
-		CONTEXT_LIMIT_TOKENS: 200000
+		CONTEXT_LIMIT_TOKENS: 1000000  // 1M tokens for 5.x+ generation; older models had 200k
 	});
 
 	CC.COLORS = Object.freeze({

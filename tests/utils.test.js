@@ -411,21 +411,25 @@ describe('formatModelName — minor-version regex boundary (\\d{1,2})', () => {
   });
 });
 
-// Documented behavior for unknown families (e.g. a hypothetical future "Mythos").
-// Current regex hardcodes `(sonnet|opus|haiku)` — anything else falls through to
-// raw display. These tests pin that behavior so the day Anthropic ships a new
-// family, we get a heads-up via test failure rather than ugly UI.
+// This suite pins the fallthrough behavior so when Anthropic ships a new family
+// we notice via test failure rather than ugly UI. Update when intentionally adding support.
+// mythos/fable are now known families; using 'arcadia' as a placeholder unknown.
 describe('formatModelName — unknown family fallthrough', () => {
   it('returns raw ID for new family with non-numeric version (e.g. -preview)', () => {
     expect(formatModelName('claude-mythos-preview')).toBe('claude-mythos-preview');
   });
 
-  it('returns raw ID for new family with numeric version', () => {
-    expect(formatModelName('claude-mythos-1-0')).toBe('claude-mythos-1-0');
+  it('returns raw ID for unknown family with numeric version', () => {
+    expect(formatModelName('claude-arcadia-1-0')).toBe('claude-arcadia-1-0');
   });
 
-  it('returns raw ID for new family with dated version', () => {
-    expect(formatModelName('claude-mythos-1-0-20260101')).toBe('claude-mythos-1-0-20260101');
+  it('returns raw ID for unknown family with dated version', () => {
+    expect(formatModelName('claude-arcadia-1-0-20260101')).toBe('claude-arcadia-1-0-20260101');
+  });
+
+  it('formats mythos family correctly (now a known family)', () => {
+    expect(formatModelName('claude-mythos-1-0')).toBe('Claude Mythos 1.0');
+    expect(formatModelName('claude-mythos-1-0-20260101')).toBe('Claude Mythos 1.0');
   });
 });
 
@@ -442,8 +446,12 @@ describe('inferModel', () => {
   });
 
   it('returns the most recent timeline entry for current dates', () => {
+    // 2026-04-01 = start of claude-opus-5 era
     expect(inferModel({ model: null, created_at: '2026-04-01T00:00:00Z' }))
-      .toBe('claude-sonnet-4-6');
+      .toBe('claude-opus-5');
+    // Oct 2026 = claude-fable-5-1 era
+    expect(inferModel({ model: null, created_at: '2026-10-15T00:00:00Z' }))
+      .toBe('claude-fable-5-1');
   });
 
   it('returns the earliest timeline entry for pre-timeline dates', () => {
@@ -481,7 +489,7 @@ describe('DEFAULT_MODEL_TIMELINE', () => {
   it('every entry parses cleanly through formatModelName (no fallthrough to raw ID)', () => {
     for (const entry of DEFAULT_MODEL_TIMELINE) {
       const formatted = formatModelName(entry.model);
-      expect(formatted, `entry "${entry.model}" failed to format`).toMatch(/^Claude (Sonnet|Opus|Haiku) /);
+      expect(formatted, `entry "${entry.model}" failed to format`).toMatch(/^Claude (Sonnet|Opus|Haiku|Fable|Mythos) /);
     }
   });
 });
@@ -499,9 +507,9 @@ describe('getModelBadgeClass', () => {
     expect(getModelBadgeClass('gpt-4')).toBe('');
   });
 
-  it('returns empty string for new claude family without a registered badge', () => {
-    expect(getModelBadgeClass('claude-mythos-preview')).toBe('');
-    expect(getModelBadgeClass('claude-mythos-1-0')).toBe('');
+  it('returns badge class for mythos (now a known family)', () => {
+    expect(getModelBadgeClass('claude-mythos-preview')).toBe('mythos');
+    expect(getModelBadgeClass('claude-mythos-1-0')).toBe('mythos');
   });
 
   it('handles null/empty input without throwing', () => {
