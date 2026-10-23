@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.4.7] - 2026-10-23
+
+### Maintenance
+- **Model timeline updated for 5.x generation** — added claude-opus-5, claude-sonnet-5, claude-fable-5, claude-opus-5-5, claude-sonnet-5-5, claude-fable-5-1 to `DEFAULT_MODEL_TIMELINE`; null-model conversations created after April 2026 now infer the correct model
+- **New model families** — `mythos` added to `formatModelName` regex and `getModelBadgeClass`; `fable` was already recognised
+- **Context limit updated to 1M tokens** — `CONTEXT_LIMIT_TOKENS` updated from 200k → 1M to match the 5.x generation; token bar scale and tooltip updated accordingly
+
 ## [1.4.4] - 2026-06-12
 
 ### Features

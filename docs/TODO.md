@@ -19,6 +19,7 @@
   - Bedrock/Vertex prefixes intentionally out of scope — claude.ai never serves those
 
 - **`DEFAULT_MODEL_TIMELINE` maintenance**
+  - **5.x generation added (v1.4.7)** — claude-opus-5, sonnet-5, fable-5, opus-5-5, sonnet-5-5, fable-5-1 now in timeline
   - Every time claude.ai bumps its default model, add an entry; otherwise old null-model conversations get inferred to a now-stale model
   - Sanity check in [tests/utils.test.js](../tests/utils.test.js) confirms every entry parses cleanly through `formatModelName` (catches typos)
   - Future: consider sourcing from a JSON config file or remote endpoint instead of hardcoded array
