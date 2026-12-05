@@ -133,6 +133,8 @@ When merging `testing` → `main` for a release, flip both manifest names to dro
 - **Popup "Export Current"** → sends message to content script on the active claude.ai tab
 - **Popup "Export All"** → sends message to content script, which fetches all conversations and ZIPs them
 - **Browse page** → loads conversation list via content script relay (`sendMessageToClaudeTab`), then exports directly via `fetch()` to claude.ai API
+- **Library artifacts** (Sep 2026+ Docs/Slides/Design/etc.) are only *linked* from the chat JSON. `collectArtifactRefs` (utils.js) finds the links; `extractArtifactFiles` appends `_library_artifacts.md` when any exist — that is the single seam every export path goes through, so content.js/browse.js need no per-site changes. Renderers add a link line per artifact. Content fetching is not built yet (see the library artifacts item in docs/TODO.md)
+- **Legacy output is snapshot-pinned** in `tests/legacy-regression.test.js` — if a snapshot changes, the change touched legacy exports; don't update snapshots without meaning to
 
 ### Chrome vs Firefox API Differences
 - Chrome MV3: `chrome.scripting.executeScript({ target, files })` — accepts file array

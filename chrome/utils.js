@@ -54,6 +54,7 @@ function convertToMarkdown(data, includeMetadata, conversationId = null, include
 
   // Get only the current branch messages
   const branchMessages = getCurrentBranch(data);
+  const libraryRefsByMessage = _artifactRefsByMessage(data, includeArtifacts);
 
   for (const message of branchMessages) {
     const sender = message.sender === 'human' ? '## User' : '## Claude';
@@ -141,6 +142,11 @@ function convertToMarkdown(data, includeMetadata, conversationId = null, include
         markdown += `${artifact.content}\n\n`;
       }
     }
+
+    // Library artifacts linked from this message
+    for (const ref of libraryRefsByMessage.get(message.uuid) || []) {
+      markdown += _artifactLinkMarkdown(ref);
+    }
   }
 
   return markdown;
@@ -161,6 +167,7 @@ function convertToText(data, includeMetadata, includeArtifacts = true, includeTh
 
   // Get only the current branch messages
   const branchMessages = getCurrentBranch(data);
+  const libraryRefsByMessage = _artifactRefsByMessage(data, includeArtifacts);
 
   branchMessages.forEach((message) => {
     // Extract artifacts from the entire message (handles both old and new formats)
@@ -214,6 +221,11 @@ function convertToText(data, includeMetadata, includeArtifacts = true, includeTh
         text += `${artifact.content}\n`;
         text += `[End ${label}]\n`;
       }
+    }
+
+    // Library artifacts linked from this message
+    for (const ref of libraryRefsByMessage.get(message.uuid) || []) {
+      text += _artifactLinkText(ref);
     }
 
     // Add pasted content if present
@@ -560,6 +572,7 @@ function convertToHTML(data, conversationId, options) {
   const link = conversationId ? `https://claude.ai/chat/${conversationId}` : '';
 
   const branch = getCurrentBranch(data);
+  const libraryRefsByMessage = _artifactRefsByMessage(data, includeArtifacts);
   let messagesHtml = '';
 
   for (const message of branch) {
@@ -603,6 +616,10 @@ function convertToHTML(data, conversationId, options) {
           continue;
         }
         contentHtml += `<div class="artifact"><div class="artifact-hd">📦 ${_htmlEsc(art.title)}<span class="artifact-lang"> · ${_htmlEsc(art.language || art.type || '')}</span></div><pre><code>${_htmlEsc(art.content)}</code></pre></div>`;
+      }
+      // Library artifacts linked from this message
+      for (const ref of libraryRefsByMessage.get(message.uuid) || []) {
+        contentHtml += _artifactLinkHtml(ref);
       }
     }
 
@@ -1124,8 +1141,258 @@ function extractArtifactFiles(data, artifactFormat = 'original') {
     }
   }
 
+  // Library artifacts (linked, not embedded): list them in one manifest so
+  // the export never drops them silently, and so callers count the chat as
+  // having artifacts.
+  const libraryRefs = collectArtifactRefs(data);
+  if (libraryRefs.length > 0) {
+    let filename = '_library_artifacts.md';
+    let counter = 1;
+    while (usedFilenames.has(filename)) {
+      filename = `_library_artifacts_${counter}.md`;
+      counter++;
+    }
+    usedFilenames.add(filename);
+    artifactFiles.push({
+      filename,
+      content: buildLibraryArtifactsManifest(libraryRefs, data)
+    });
+  }
+
   return artifactFiles;
 }
+
+// ============================================================================
+// Library artifact references (claude.ai/artifacts, since Sep 2026)
+// ============================================================================
+// New chat artifacts (Docs, Slides, Design, Sheets, Data, Whiteboards, Motion)
+// are saved to the user's artifacts library; the conversation JSON only links
+// to them. These helpers find those links so exports can list them instead of
+// silently dropping them. Fetching their content is not implemented yet.
+
+// claude.ai/artifact/<id> or claude.ai/code/artifact/<id>, optionally with a
+// title prefix ("my-doc-<id>"). The id is 22 alphanumerics or a UUID. The
+// lookahead rejects partial matches of longer ids. Requiring "claude.ai/"
+// right after the scheme rules out lookalike hosts such as claude.ai.example.com.
+const ARTIFACT_LINK_RE = /https:\/\/claude\.ai\/(code\/)?artifact\/(?:[^\/\s"'`()<>\[\]\\|]*-)?([A-Za-z0-9]{22}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?![A-Za-z0-9-])/;
+
+// Tool calls whose output the legacy extractor already exports in full.
+const _LEGACY_ARTIFACT_TOOLS = new Set(['artifacts', 'create_file', 'visualize:show_widget']);
+
+const ARTIFACT_KIND_LABELS = {
+  docs: 'Docs', slides: 'Slides', design: 'Design', sheets: 'Sheets', data: 'Data',
+  whiteboard: 'Whiteboard', motion: 'Motion', page: 'Page', unknown: 'Unknown',
+};
+
+// Loose keyword hints, checked in order. Exact field checks will replace these
+// once the real tool-call shape of new artifacts is known.
+const _ARTIFACT_KIND_HINTS = [
+  ['whiteboard', /\bwhiteboards?\b/],
+  ['slides', /\b(slides?|decks?|presentations?)\b/],
+  ['sheets', /\b(sheets?|spreadsheets?)\b/],
+  ['design', /\bdesigns?\b/],
+  ['motion', /\b(motion|videos?)\b/],
+  ['data', /\b(data|dashboards?)\b/],
+  ['docs', /\b(docs?|documents?)\b/],
+];
+
+// Classify an artifact link. `hints` is an object (usually a tool_use input)
+// whose type-like fields may name the artifact type.
+function classifyArtifactKind(url, hints) {
+  if (/^https:\/\/claude\.ai\/code\/artifact\//.test(url || '')) return 'page';
+  if (hints && typeof hints === 'object') {
+    for (const field of ['type', 'artifact_type', 'kind', 'template', 'template_type']) {
+      const value = hints[field];
+      if (typeof value !== 'string') continue;
+      const normalized = value.toLowerCase().replace(/[^a-z]+/g, ' ');
+      for (const [kind, re] of _ARTIFACT_KIND_HINTS) {
+        if (re.test(normalized)) return kind;
+      }
+    }
+  }
+  return 'unknown';
+}
+
+// Title used when nothing better is known: the link's title prefix
+// ("q3-launch-plan-<id>" → "q3 launch plan") or "Artifact <first 8 of id>".
+// A better title found later replaces it.
+function _artifactFallbackTitle(id, url) {
+  const marker = 'artifact/';
+  const at = (url || '').indexOf(marker);
+  if (at !== -1) {
+    const prefix = url.slice(at + marker.length, url.length - id.length)
+      .replace(/-+$/, '').replace(/-+/g, ' ').trim();
+    if (prefix) {
+      try { return decodeURIComponent(prefix); } catch (e) { return prefix; }
+    }
+  }
+  return `Artifact ${id.slice(0, 8)}`;
+}
+
+// Normalize a regex match of ARTIFACT_LINK_RE to { id, url, isCode }.
+function _artifactLinkFromMatch(match) {
+  const rawId = match[2];
+  return {
+    id: rawId.length === 22 ? rawId : rawId.toLowerCase(),
+    url: match[0],
+    isCode: !!match[1],
+  };
+}
+
+// Map artifact id → title from Markdown links like [Title](https://claude.ai/artifact/…).
+function _artifactTitlesFromText(text) {
+  const titles = new Map();
+  const mdLink = /\[([^\]\n]{1,300})\]\((https:\/\/claude\.ai\/[^)\s]+)\)/g;
+  let m;
+  while ((m = mdLink.exec(text)) !== null) {
+    const link = m[2].match(ARTIFACT_LINK_RE);
+    if (!link) continue;
+    const title = m[1].replace(/\s+/g, ' ').trim();
+    if (!title || /^https?:\/\//i.test(title)) continue;
+    const { id } = _artifactLinkFromMatch(link);
+    if (!titles.has(id)) titles.set(id, title);
+  }
+  return titles;
+}
+
+// Find library artifact links in one message. Returns refs shaped
+// { id, url, slug, version, title, kind, source, messageUuid }; slug and
+// version stay null until the library API is known. Human messages are
+// skipped (a pasted link is not output of this chat), as are thinking blocks
+// and anything the legacy extractor already exports.
+function extractArtifactRefsFromMessage(message) {
+  if (!message || message.sender === 'human') return [];
+
+  const refs = [];
+  const byId = new Map();
+
+  const scan = (str, source, hints) => {
+    if (!str) return;
+    const titles = _artifactTitlesFromText(str);
+    const re = new RegExp(ARTIFACT_LINK_RE.source, 'g');
+    let m;
+    while ((m = re.exec(str)) !== null) {
+      const { id, url, isCode } = _artifactLinkFromMatch(m);
+      const hintTitle = hints && typeof hints.title === 'string' && hints.title.trim() ? hints.title.trim() : null;
+      const title = titles.get(id) || hintTitle || _artifactFallbackTitle(id, url);
+      const kind = isCode ? 'page' : classifyArtifactKind(url, hints);
+      const prev = byId.get(id);
+      if (prev) {
+        if (prev.title === _artifactFallbackTitle(id, prev.url) && title !== _artifactFallbackTitle(id, url)) prev.title = title;
+        if (prev.kind === 'unknown' && kind !== 'unknown') prev.kind = kind;
+        continue;
+      }
+      const ref = { id, url, slug: null, version: null, title, kind, source, messageUuid: message.uuid };
+      byId.set(id, ref);
+      refs.push(ref);
+    }
+  };
+
+  const stripLegacy = text => String(text).replace(/<antArtifact[^>]*>[\s\S]*?<\/antArtifact>/g, '');
+
+  if (Array.isArray(message.content)) {
+    for (const block of message.content) {
+      if (!block || typeof block !== 'object') continue;
+      if (block.type === 'thinking' || block.type === 'redacted_thinking') continue;
+      if (block.type === 'tool_use' && _LEGACY_ARTIFACT_TOOLS.has(block.name)) continue;
+      if (block.type === 'text') {
+        scan(stripLegacy(block.text || ''), 'text', null);
+        continue;
+      }
+      let serialized;
+      try { serialized = JSON.stringify(block); } catch (e) { continue; }
+      const hints = block.type === 'tool_use' && block.input && typeof block.input === 'object' ? block.input : null;
+      scan(serialized, block.type || 'unknown', hints);
+    }
+  }
+  if (typeof message.text === 'string') {
+    scan(stripLegacy(message.text), 'text', null);
+  }
+
+  return refs;
+}
+
+// All library artifact references on the conversation's current branch,
+// one per id, in order of first appearance.
+function collectArtifactRefs(data) {
+  const refs = [];
+  const byId = new Map();
+  for (const message of getCurrentBranch(data)) {
+    for (const ref of extractArtifactRefsFromMessage(message)) {
+      const prev = byId.get(ref.id);
+      if (!prev) {
+        byId.set(ref.id, ref);
+        refs.push(ref);
+        continue;
+      }
+      if (prev.title === _artifactFallbackTitle(prev.id, prev.url) && ref.title !== _artifactFallbackTitle(ref.id, ref.url)) prev.title = ref.title;
+      if (prev.kind === 'unknown' && ref.kind !== 'unknown') prev.kind = ref.kind;
+    }
+  }
+  return refs;
+}
+
+// Group refs by the message they first appeared in, for the renderers.
+function _artifactRefsByMessage(data, includeArtifacts) {
+  const byMessage = new Map();
+  if (!includeArtifacts) return byMessage;
+  for (const ref of collectArtifactRefs(data)) {
+    if (!byMessage.has(ref.messageUuid)) byMessage.set(ref.messageUuid, []);
+    byMessage.get(ref.messageUuid).push(ref);
+  }
+  return byMessage;
+}
+
+const LIBRARY_ARTIFACT_LINK_ONLY = 'Link only: content export not supported yet';
+
+// Markdown file listing a conversation's library artifacts. Written into the
+// artifacts folder of ZIP exports as _library_artifacts.md.
+function buildLibraryArtifactsManifest(refs, data) {
+  const cell = s => String(s == null ? '' : s)
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+  const lines = ['# Library artifacts', ''];
+  if (data && data.name) lines.push(`**Conversation:** ${cell(data.name)}  `);
+  if (data && data.uuid) lines.push(`**Chat link:** https://claude.ai/chat/${data.uuid}  `);
+  if (lines.length > 2) lines.push('');
+  lines.push(
+    `This conversation links to ${refs.length} artifact${refs.length === 1 ? '' : 's'} saved in your Claude artifacts library (https://claude.ai/artifacts). ` +
+    'Their content lives in the library, not in the conversation, so this export lists them by link. ' +
+    'Open a link while signed in to claude.ai to view or export the artifact.'
+  );
+  lines.push('');
+  lines.push('| Title | Type | Link | Status |');
+  lines.push('| --- | --- | --- | --- |');
+  for (const ref of refs) {
+    const type = ARTIFACT_KIND_LABELS[ref.kind] || ARTIFACT_KIND_LABELS.unknown;
+    lines.push(`| ${cell(ref.title)} | ${type} | <${ref.url}> | ${cell(ref.status || LIBRARY_ARTIFACT_LINK_ONLY)} |`);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+function _artifactKindSuffix(ref) {
+  return ref.kind && ref.kind !== 'unknown' ? ` (${ARTIFACT_KIND_LABELS[ref.kind] || ref.kind})` : '';
+}
+
+// One-line link renderings, used where the artifact appeared in the chat.
+function _artifactLinkMarkdown(ref) {
+  const title = ref.title.replace(/([\[\]\\])/g, '\\$1');
+  return `> 🔗 **Artifact${_artifactKindSuffix(ref)}:** [${title}](${ref.url}) _(library artifact, link only)_\n\n`;
+}
+
+function _artifactLinkText(ref) {
+  return `\n[Artifact link: ${ref.title}${_artifactKindSuffix(ref)} ${ref.url}]\n`;
+}
+
+function _artifactLinkHtml(ref) {
+  const label = ARTIFACT_KIND_LABELS[ref.kind] || ARTIFACT_KIND_LABELS.unknown;
+  // Inline style (not _PDF_CSS) so chats without library artifacts keep byte-identical HTML.
+  return `<div class="artifact artifact-link"><div class="artifact-hd" style="border-bottom:0">🔗 <a href="${_htmlEsc(ref.url)}" target="_blank" rel="noopener">${_htmlEsc(ref.title)}</a><span class="artifact-lang"> · ${_htmlEsc(label)} · library artifact, link only</span></div></div>`;
+}
+
 // ----- Model utilities -----
 
 // Default model timeline for null models — each entry is when that model became the default
@@ -1641,6 +1908,12 @@ if (typeof module !== 'undefined' && module.exports) {
     isProgrammingLanguage,
     convertArtifactFormat,
     extractArtifactFiles,
+    ARTIFACT_LINK_RE,
+    ARTIFACT_KIND_LABELS,
+    classifyArtifactKind,
+    extractArtifactRefsFromMessage,
+    collectArtifactRefs,
+    buildLibraryArtifactsManifest,
     extractAttachmentFiles,
     collectConversationFiles,
     DEFAULT_MODEL_TIMELINE,

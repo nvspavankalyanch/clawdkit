@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.5.0] - 2026-12-05
+
+### Fixes
+- **New library artifacts no longer export as nothing** — artifacts created since Sep 16, 2026 (Docs, Slides, Design, Sheets, Data, Whiteboards, Motion) live in your claude.ai artifacts library, and the chat only links to them, so exports silently dropped them. ClawdKit now detects these links and lists each artifact (title, type, link) in `_library_artifacts.md` inside the artifacts folder of ZIP exports, and adds a link line where the artifact appeared in Markdown, Obsidian, text and PDF exports. Chats whose only artifacts are library links now count as having artifacts in Export All and bulk export. The artifacts' content is not downloaded yet; that comes type by type in later versions. No new permissions
+
+### Tests
+- Snapshot tests pin the export output for legacy (embedded) artifacts so it can't change by accident
+
 ## [1.4.8] - 2026-10-23
 
 ### Maintenance

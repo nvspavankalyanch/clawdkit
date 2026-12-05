@@ -6,6 +6,23 @@
 
 ### High Priority 🟠
 
+- **Library artifacts: export their content (steps 0 and 3–6)**
+  - Since Sep 16, 2026, new chat artifacts (Docs, Slides, Design, Data, Sheets, Whiteboards, Motion) live in the library at claude.ai/artifacts and the chat JSON only links to them. v1.5.0 detects the links (`collectArtifactRefs` in utils.js) and exports them as `_library_artifacts.md` plus a link line per renderer. Content is not fetched yet
+  - **Step 0: live check in a signed-in browser (~45 min), before any content code.** Findings go here, redacted fixtures go in `tests/fixtures/new-artifacts/`
+    1. Turn on "Create and edit files" in Settings → Capabilities
+    2. In a new chat, ask for one artifact of each type the plan has (Doc, Slides, Design; Sheet, Data dashboard, Whiteboard on Pro and up). Keep a pre-Sep-16 chat with a legacy artifact
+    3. DevTools → Network → Fetch/XHR, reload the chat, save the `chat_conversations/...?tree=True` response. Search it for "artifact" and each link id; note the tool name, input fields, tool result and any new message fields
+    4. Open each artifact on its own page; note the request that returns its type, version and file list, and where content loads from (claude.ai, or claudeusercontent.com with a token in the address)
+    5. Use each artifact's Export/Download menu with Network open; note address, method and response type, or that the file is built in the page
+    6. Open claude.ai/artifacts; note the list request and its fields, especially whether each entry carries its conversation id
+    7. In the claude.ai tab console run `fetch(url, {credentials: 'include'})` for each address from steps 4–6 and note the status
+    8. Before saving fixtures, replace the org id, name, email and any token or signed-address parameter
+  - Three answers decide the handlers: which fields identify a reference (replace the loose hints in `classifyArtifactKind`), whether content is reachable on claude.ai with cookies, and whether a new host permission is needed
+  - **Step 3: Docs content.** New `artifact-fetch.js` with `resolveArtifactRefs(orgId, refs, opts)`: one handler per kind, max 2 requests at a time, 15 s timeout, cache by id + version per export; every failure (401/403/404/429/timeout) falls back to the link with its reason in the manifest's Status column. Follow the async `addConversationFilesToFolder` pattern. Add it to manifest `content_scripts` and both `background.js` injection lists. Popup/browse/options: "Fetch library artifacts" toggle (on by default) and a Docs format choice (Markdown default). Only claude.ai endpoints the web app itself calls, with session cookies; never the Claude Code sign-in or api.anthropic.com
+  - **Step 4: Design and Slides.** **Step 5: Sheets, Data, Whiteboards, Motion.** **Step 6: "Export my Artifacts library" button** using the library list
+  - If content only loads from claudeusercontent.com, the new host permission disables the extension until users re-approve: ship it in its own release with a clear changelog line, and update privacy-policy.html
+  - Out of scope here: legacy `update` edits are never applied and every create/update call becomes its own file (separate legacy bug)
+
 - **Prepare for new model families (e.g. Mythos)**
   - Source of truth: [Anthropic model IDs and versions docs](https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions)
   - Current `formatModelName` regex in [chrome/utils.js](../chrome/utils.js) hardcodes family ∈ `{sonnet, opus, haiku}` — anything else (e.g. expected `claude-mythos-preview`) falls through to raw-ID display and gets no badge color
@@ -157,6 +174,12 @@
 (none currently open)
 
 ## Completed ✅
+
+- **Library artifacts: detection and links** (v1.5.0)
+  - `collectArtifactRefs(data)` finds claude.ai/artifact and claude.ai/code/artifact links in assistant messages on the current branch (text, tool input, tool results), one per id; skips content the legacy extractor already exports
+  - `extractArtifactFiles` appends `_library_artifacts.md` when links exist, so every ZIP layout (nested, flat, Export All, browse bulk, project export) carries it and ref-only chats count as having artifacts
+  - Markdown/Obsidian, text and HTML/PDF renderers add a link line where each artifact appeared
+  - Legacy output pinned by snapshot tests in `tests/legacy-regression.test.js`
 
 - **Bookmarks** (v1.2.5)
   - ☆/★ button injected into `[data-testid="human-turn"]` and `[data-testid="ai-turn"]` (fallback: `-inner` variants)
