@@ -11,6 +11,7 @@ import utils from '../chrome/utils.js';
 
 const {
   ARTIFACT_LINK_RE,
+  ARTIFACT_TYPE_SLUGS,
   classifyArtifactKind,
   extractArtifactRefsFromMessage,
   collectArtifactRefs,
@@ -69,18 +70,33 @@ describe('ARTIFACT_LINK_RE', () => {
 });
 
 describe('classifyArtifactKind', () => {
-  it('treats Claude Code artifact links as pages', () => {
-    expect(classifyArtifactKind(`https://claude.ai/code/artifact/${UUID_LC}`, { type: 'docs' })).toBe('page');
+  it('prefers exact type_slug and type.url over /code/artifact/ fallback', () => {
+    expect(classifyArtifactKind(`https://claude.ai/code/artifact/${UUID_LC}`, {
+      type: { url: 'https://claude.ai/code/artifact/c8f0b311-af6a-4d22-a07b-61eb818fc35d' },
+    })).toBe('docs');
+    expect(classifyArtifactKind(`https://claude.ai/code/artifact/${UUID_LC}`, {
+      type_slug: '3e9dc3d6-8a10-4143-ac0b-5af4f2b03a61',
+    })).toBe('slides');
+    expect(classifyArtifactKind(`https://claude.ai/code/artifact/${UUID_LC}`, {
+      typeSlug: 'bcd2878f-a88d-4094-a616-8e39d8a5fd8a',
+    })).toBe('design');
+    expect(classifyArtifactKind(`https://claude.ai/code/artifact/${UUID_LC}`, { type: 'docs' })).toBe('docs');
+  });
+
+  it('falls back to page for untyped /code/artifact/ links', () => {
+    expect(classifyArtifactKind(`https://claude.ai/code/artifact/${UUID_LC}`)).toBe('page');
   });
 
   it('reads type-like input fields', () => {
     expect(classifyArtifactKind(DOC_URL, { type: 'Docs' })).toBe('docs');
+    expect(classifyArtifactKind(DOC_URL, { typeTitle: 'Design System' })).toBe('design');
     expect(classifyArtifactKind(DOC_URL, { artifact_type: 'slide_deck' })).toBe('slides');
     expect(classifyArtifactKind(DOC_URL, { kind: 'whiteboard' })).toBe('whiteboard');
     expect(classifyArtifactKind(DOC_URL, { template: 'spreadsheet' })).toBe('sheets');
     expect(classifyArtifactKind(DOC_URL, { type: 'data-dashboard' })).toBe('data');
     expect(classifyArtifactKind(DOC_URL, { type: 'design' })).toBe('design');
     expect(classifyArtifactKind(DOC_URL, { type: 'motion' })).toBe('motion');
+    expect(classifyArtifactKind(DOC_URL, { integration_name: 'Claude Docs' })).toBe('docs');
   });
 
   it('falls back to unknown', () => {
@@ -95,7 +111,7 @@ describe('extractArtifactRefsFromMessage', () => {
       { type: 'text', text: `I made it: [Q3 Launch Plan](${DOC_URL}).` },
     ]));
     expect(refs).toEqual([{
-      id: ID22, url: DOC_URL, slug: null, version: null,
+      id: ID22, url: DOC_URL, slug: null, shortId: ID22, typeSlug: null, fileId: null, version: null,
       title: 'Q3 Launch Plan', kind: 'unknown', source: 'text', messageUuid: 'a1',
     }]);
   });
@@ -184,6 +200,106 @@ describe('collectArtifactRefs', () => {
   it('returns nothing for the legacy fixture', () => {
     const legacy = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/legacy-chat.json', import.meta.url)), 'utf8'));
     expect(collectArtifactRefs(legacy)).toEqual([]);
+  });
+
+  it('unifies UUID + 22-char viewer ID and ignores type.url on the real Step 0 Docs fixture', () => {
+    const docsChat = JSON.parse(readFileSync(fileURLToPath(new URL('./fixtures/new-artifacts/chat-with-docs-artifact.json', import.meta.url)), 'utf8'));
+    const refs = collectArtifactRefs(docsChat);
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toEqual({
+      id: 'bbbbbbbb-2222-4222-8222-222222222222',
+      url: 'https://claude.ai/artifact/AbCdEfGhIjKlMnOpQrStUv',
+      slug: 'bbbbbbbb-2222-4222-8222-222222222222',
+      shortId: 'AbCdEfGhIjKlMnOpQrStUv',
+      typeSlug: 'c8f0b311-af6a-4d22-a07b-61eb818fc35d',
+      fileId: '19b14f1b-9c47',
+      version: null,
+      title: 'Sample Project Plan',
+      kind: 'docs',
+      source: 'tool_result',
+      messageUuid: 'm2',
+    });
+    // Manifest should contain exactly 1 row (no duplicate UUID row, no phantom Docs type row)
+    const md = buildLibraryArtifactsManifest(refs, docsChat);
+    expect(md).toContain('| Sample Project Plan | Docs | <https://claude.ai/artifact/AbCdEfGhIjKlMnOpQrStUv> |');
+    expect(md).not.toContain('c8f0b311-af6a-4d22-a07b-61eb818fc35d');
+  });
+
+  it('pairs Artifact tool_use (short ID) with Artifact tool_result (UUID + type.url) for Slides/Design/Sheets', () => {
+    const slideUuid = '12345678-1234-4123-8123-1234567890ab';
+    const slideShort = 'XyZaBcDeFgHiJkLmNoPqRs';
+    const slideUrl = `https://claude.ai/artifact/${slideShort}`;
+    const data = chat([
+      human('h1', 'make a deck'),
+      assistant('a1', [
+        { type: 'tool_use', id: 'toolu_open1', name: 'Artifact', input: { action: 'open', url: slideUrl } },
+        {
+          type: 'tool_result',
+          tool_use_id: 'toolu_open1',
+          name: 'Artifact',
+          content: [{ type: 'text', text: `Opened https://claude.ai/code/artifact/${slideUuid}` }],
+          structured_content: {
+            artifact_id: slideUuid,
+            title: 'Q4 Pitch Deck',
+            type: { url: 'https://claude.ai/code/artifact/3e9dc3d6-8a10-4143-ac0b-5af4f2b03a61' },
+            url: `https://claude.ai/code/artifact/${slideUuid}`,
+          },
+        },
+        { type: 'text', text: `[Q4 Pitch Deck](${slideUrl}) is ready.` },
+      ]),
+    ]);
+    const refs = collectArtifactRefs(data);
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatchObject({
+      id: slideUuid,
+      slug: slideUuid,
+      shortId: slideShort,
+      url: slideUrl,
+      typeSlug: '3e9dc3d6-8a10-4143-ac0b-5af4f2b03a61',
+      title: 'Q4 Pitch Deck',
+      kind: 'slides',
+    });
+  });
+
+  it('merges aliases across messages when short ID and UUID appear separately first', () => {
+    const docUuid = '22222222-3333-4444-8555-666666666666';
+    const docShort = 'MnOpQrStUvWxYz12345678';
+    const viewerUrl = `https://claude.ai/artifact/${docShort}`;
+    const data = chat([
+      human('h1', 'start'),
+      assistant('a1', [{ type: 'text', text: `Draft at ${viewerUrl}` }]),
+      human('h2', 'update', 'a1'),
+      assistant('a2', [{ type: 'text', text: `Internal link https://claude.ai/code/artifact/${docUuid}` }], 'h2'),
+      human('h3', 'finalize', 'a2'),
+      assistant('a3', [
+        {
+          type: 'tool_result',
+          name: 'mcp__Claude_Docs__read',
+          content: [{
+            type: 'text',
+            text: JSON.stringify({ frame: { slug: docUuid, url: viewerUrl } }),
+          }],
+        },
+      ], 'h3'),
+    ]);
+    const refs = collectArtifactRefs(data);
+    expect(refs).toHaveLength(1);
+    expect(refs[0]).toMatchObject({
+      id: docUuid,
+      slug: docUuid,
+      shortId: docShort,
+      url: viewerUrl,
+      kind: 'docs',
+      messageUuid: 'a1',
+    });
+  });
+
+  it('never registers core type_slug UUIDs as user artifacts even if linked directly', () => {
+    const typeLinks = Object.keys(ARTIFACT_TYPE_SLUGS)
+      .map(slug => `https://claude.ai/code/artifact/${slug}`)
+      .join(' ');
+    const refs = extractArtifactRefsFromMessage(assistant('a1', [{ type: 'text', text: typeLinks }]));
+    expect(refs).toEqual([]);
   });
 });
 

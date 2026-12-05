@@ -1184,8 +1184,82 @@ const ARTIFACT_KIND_LABELS = {
   whiteboard: 'Whiteboard', motion: 'Motion', page: 'Page', unknown: 'Unknown',
 };
 
-// Loose keyword hints, checked in order. Exact field checks will replace these
-// once the real tool-call shape of new artifacts is known.
+// Core library artifact type UUIDs from /api/frame/types (live-verified Dec 2026).
+// These identify artifact *types* (e.g. Artifact tool_result's structured_content.type.url),
+// never user artifacts themselves.
+const ARTIFACT_TYPE_SLUGS = {
+  'c8f0b311-af6a-4d22-a07b-61eb818fc35d': 'docs',
+  '3e9dc3d6-8a10-4143-ac0b-5af4f2b03a61': 'slides',
+  'c8d96734-5e32-4d19-8f44-7bfb7f01b7e0': 'sheets',
+  'bcd2878f-a88d-4094-a616-8e39d8a5fd8a': 'design',
+  '23336be2-ea67-47fa-abc1-ead8c645a326': 'design', // Design System
+  'd72b990a-8f8a-4a2f-bfb6-004a47b7428a': 'design', // Migrated Design
+  '7dfcf06e-b15d-4b48-aeaf-1d6edfc6d7a0': 'data',
+  'b4ef24ed-f310-48cd-8ab3-011fe096f376': 'whiteboard',
+};
+
+const _UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const _UUID_ANYWHERE_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+function _normalizeUuid(val) {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return _UUID_RE.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+function _extractUuidFromUrl(url) {
+  if (typeof url !== 'string') return null;
+  const m = url.match(_UUID_ANYWHERE_RE);
+  return m ? m[0].toLowerCase() : null;
+}
+
+function _extractShortIdFromUrl(url) {
+  if (typeof url !== 'string') return null;
+  const m = url.match(ARTIFACT_LINK_RE);
+  if (!m) return null;
+  return m[2].length === 22 ? m[2] : null;
+}
+
+function _isViewerArtifactUrl(url) {
+  return typeof url === 'string' && /^https:\/\/claude\.ai\/artifact\//.test(url);
+}
+
+// Extract the first balanced JSON object from the start of a string
+// (mcp__Claude_Docs__batch tool_result text starts with JSON followed by prose).
+function _parseLeadingJsonObject(text) {
+  if (typeof text !== 'string') return null;
+  const start = text.indexOf('{');
+  if (start === -1 || start > 4) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        try { return JSON.parse(text.slice(start, i + 1)); } catch (e) { return null; }
+      }
+    }
+  }
+  return null;
+}
+
+// Fallback keyword hints when no exact type_slug is available.
 const _ARTIFACT_KIND_HINTS = [
   ['whiteboard', /\bwhiteboards?\b/],
   ['slides', /\b(slides?|decks?|presentations?)\b/],
@@ -1196,12 +1270,18 @@ const _ARTIFACT_KIND_HINTS = [
   ['docs', /\b(docs?|documents?)\b/],
 ];
 
-// Classify an artifact link. `hints` is an object (usually a tool_use input)
-// whose type-like fields may name the artifact type.
+// Classify an artifact link from exact type_slug / type.url first, then type-like
+// hint fields, falling back to 'page' for untyped /code/artifact/ links.
 function classifyArtifactKind(url, hints) {
-  if (/^https:\/\/claude\.ai\/code\/artifact\//.test(url || '')) return 'page';
   if (hints && typeof hints === 'object') {
-    for (const field of ['type', 'artifact_type', 'kind', 'template', 'template_type']) {
+    const rawTypeSlug =
+      _normalizeUuid(hints.type_slug) ||
+      _normalizeUuid(hints.typeSlug) ||
+      (hints.type && typeof hints.type === 'object' ? _extractUuidFromUrl(hints.type.url) : null);
+    if (rawTypeSlug && ARTIFACT_TYPE_SLUGS[rawTypeSlug]) {
+      return ARTIFACT_TYPE_SLUGS[rawTypeSlug];
+    }
+    for (const field of ['type_title', 'typeTitle', 'type', 'artifact_type', 'kind', 'template', 'template_type', 'integration_name']) {
       const value = hints[field];
       if (typeof value !== 'string') continue;
       const normalized = value.toLowerCase().replace(/[^a-z]+/g, ' ');
@@ -1210,6 +1290,7 @@ function classifyArtifactKind(url, hints) {
       }
     }
   }
+  if (/^https:\/\/claude\.ai\/code\/artifact\//.test(url || '')) return 'page';
   return 'unknown';
 }
 
@@ -1219,23 +1300,37 @@ function classifyArtifactKind(url, hints) {
 function _artifactFallbackTitle(id, url) {
   const marker = 'artifact/';
   const at = (url || '').indexOf(marker);
-  if (at !== -1) {
+  if (at !== -1 && id) {
     const prefix = url.slice(at + marker.length, url.length - id.length)
       .replace(/-+$/, '').replace(/-+/g, ' ').trim();
     if (prefix) {
       try { return decodeURIComponent(prefix); } catch (e) { return prefix; }
     }
   }
-  return `Artifact ${id.slice(0, 8)}`;
+  return `Artifact ${(id || '').slice(0, 8)}`;
 }
 
-// Normalize a regex match of ARTIFACT_LINK_RE to { id, url, isCode }.
+function _isArtifactFallbackTitle(ref) {
+  if (!ref || !ref.title) return true;
+  const candidates = [ref.id, ref.slug, ref.shortId].filter(Boolean);
+  for (const key of candidates) {
+    if (ref.title === `Artifact ${key.slice(0, 8)}`) return true;
+    if (ref.url && ref.title === _artifactFallbackTitle(key, ref.url)) return true;
+  }
+  return false;
+}
+
+// Normalize a regex match of ARTIFACT_LINK_RE to { id, url, isCode, slug, shortId }.
 function _artifactLinkFromMatch(match) {
   const rawId = match[2];
+  const isShort = rawId.length === 22;
+  const id = isShort ? rawId : rawId.toLowerCase();
   return {
-    id: rawId.length === 22 ? rawId : rawId.toLowerCase(),
+    id,
     url: match[0],
     isCode: !!match[1],
+    slug: isShort ? null : id,
+    shortId: isShort ? id : null,
   };
 }
 
@@ -1255,16 +1350,114 @@ function _artifactTitlesFromText(text) {
   return titles;
 }
 
+function _kindRank(kind) {
+  if (!kind || kind === 'unknown') return 0;
+  if (kind === 'page') return 1;
+  return 2;
+}
+
+// Registry that deduplicates artifact refs across both UUID (slug) and 22-char
+// viewer ID (shortId), merging two previously separate entries if a later block
+// reveals they belong to the same artifact.
+function _createArtifactRefRegistry() {
+  const refs = [];
+  const byKey = new Map();
+
+  const keysOf = r => [r.slug, r.shortId, r.id].filter(Boolean);
+
+  const registerKeys = ref => {
+    for (const k of keysOf(ref)) byKey.set(k, ref);
+  };
+
+  const mergeInto = (target, incoming) => {
+    if (incoming.slug && !target.slug) {
+      target.slug = incoming.slug;
+      target.id = incoming.slug;
+    }
+    if (incoming.shortId && !target.shortId) {
+      target.shortId = incoming.shortId;
+    }
+    if (!target.url && incoming.url) {
+      target.url = incoming.url;
+    } else if (incoming.url && _isViewerArtifactUrl(incoming.url) && !_isViewerArtifactUrl(target.url)) {
+      target.url = incoming.url;
+    }
+    if (incoming.typeSlug && !target.typeSlug) target.typeSlug = incoming.typeSlug;
+    if (incoming.fileId && !target.fileId) target.fileId = incoming.fileId;
+    if (incoming.version && !target.version) target.version = incoming.version;
+    if (_kindRank(incoming.kind) > _kindRank(target.kind)) target.kind = incoming.kind;
+
+    const targetIsGeneric = !target.title || _isArtifactFallbackTitle(target);
+    const incomingIsGeneric = !incoming.title || _isArtifactFallbackTitle(incoming);
+    if (targetIsGeneric && !incomingIsGeneric) {
+      target.title = incoming.title;
+    } else if (target.title && /^Artifact [A-Za-z0-9-]{8}$/.test(target.title) && incoming.title && !/^Artifact [A-Za-z0-9-]{8}$/.test(incoming.title)) {
+      target.title = incoming.title;
+    }
+
+    registerKeys(target);
+  };
+
+  const upsert = candidate => {
+    if (!candidate) return;
+    const slug = _normalizeUuid(candidate.slug) || (_normalizeUuid(candidate.id) || null);
+    const shortId = candidate.shortId || (typeof candidate.id === 'string' && candidate.id.length === 22 ? candidate.id : null);
+    const id = slug || shortId || candidate.id;
+    if (!id) return;
+    // Never register an Anthropic core type_slug UUID as a user artifact.
+    if (slug && ARTIFACT_TYPE_SLUGS[slug]) return;
+
+    const url = candidate.url || (shortId ? `https://claude.ai/artifact/${shortId}` : `https://claude.ai/code/artifact/${id}`);
+    const normalized = {
+      id,
+      url,
+      slug: slug || null,
+      shortId: shortId || null,
+      typeSlug: _normalizeUuid(candidate.typeSlug) || null,
+      fileId: typeof candidate.fileId === 'string' && candidate.fileId.trim() ? candidate.fileId.trim() : null,
+      version: typeof candidate.version === 'string' && candidate.version.trim() ? candidate.version.trim() : null,
+      title: (typeof candidate.title === 'string' && candidate.title.trim()) ? candidate.title.trim() : _artifactFallbackTitle(shortId || id, url),
+      kind: candidate.kind || 'unknown',
+      source: candidate.source || 'unknown',
+      messageUuid: candidate.messageUuid,
+    };
+
+    const matches = [];
+    for (const k of keysOf(normalized)) {
+      const hit = byKey.get(k);
+      if (hit && !matches.includes(hit)) matches.push(hit);
+    }
+
+    if (matches.length === 0) {
+      refs.push(normalized);
+      registerKeys(normalized);
+      return;
+    }
+
+    // Keep the earliest-appearing ref as canonical; fold any secondary alias into it.
+    matches.sort((a, b) => refs.indexOf(a) - refs.indexOf(b));
+    const primary = matches[0];
+    for (let i = 1; i < matches.length; i++) {
+      const dup = matches[i];
+      mergeInto(primary, dup);
+      const idx = refs.indexOf(dup);
+      if (idx !== -1) refs.splice(idx, 1);
+      for (const k of keysOf(dup)) byKey.set(k, primary);
+    }
+    mergeInto(primary, normalized);
+  };
+
+  return { refs, upsert };
+}
+
 // Find library artifact links in one message. Returns refs shaped
-// { id, url, slug, version, title, kind, source, messageUuid }; slug and
-// version stay null until the library API is known. Human messages are
-// skipped (a pasted link is not output of this chat), as are thinking blocks
-// and anything the legacy extractor already exports.
+// { id, url, slug, shortId, typeSlug, fileId, version, title, kind, source, messageUuid }.
+// Human messages are skipped (a pasted link is not output of this chat), as are
+// thinking blocks and anything the legacy extractor already exports.
 function extractArtifactRefsFromMessage(message) {
   if (!message || message.sender === 'human') return [];
 
-  const refs = [];
-  const byId = new Map();
+  const registry = _createArtifactRefRegistry();
 
   const scan = (str, source, hints) => {
     if (!str) return;
@@ -1272,64 +1465,164 @@ function extractArtifactRefsFromMessage(message) {
     const re = new RegExp(ARTIFACT_LINK_RE.source, 'g');
     let m;
     while ((m = re.exec(str)) !== null) {
-      const { id, url, isCode } = _artifactLinkFromMatch(m);
+      const { id, url, slug, shortId } = _artifactLinkFromMatch(m);
+      if (slug && ARTIFACT_TYPE_SLUGS[slug]) continue;
       const hintTitle = hints && typeof hints.title === 'string' && hints.title.trim() ? hints.title.trim() : null;
       const title = titles.get(id) || hintTitle || _artifactFallbackTitle(id, url);
-      const kind = isCode ? 'page' : classifyArtifactKind(url, hints);
-      const prev = byId.get(id);
-      if (prev) {
-        if (prev.title === _artifactFallbackTitle(id, prev.url) && title !== _artifactFallbackTitle(id, url)) prev.title = title;
-        if (prev.kind === 'unknown' && kind !== 'unknown') prev.kind = kind;
-        continue;
-      }
-      const ref = { id, url, slug: null, version: null, title, kind, source, messageUuid: message.uuid };
-      byId.set(id, ref);
-      refs.push(ref);
+      const kind = classifyArtifactKind(url, hints);
+      registry.upsert({ id, url, slug, shortId, title, kind, source, messageUuid: message.uuid });
     }
   };
 
   const stripLegacy = text => String(text).replace(/<antArtifact[^>]*>[\s\S]*?<\/antArtifact>/g, '');
 
   if (Array.isArray(message.content)) {
+    const toolUsesById = new Map();
+    for (const block of message.content) {
+      if (block && block.type === 'tool_use' && block.id) {
+        toolUsesById.set(block.id, block);
+      }
+    }
+
     for (const block of message.content) {
       if (!block || typeof block !== 'object') continue;
       if (block.type === 'thinking' || block.type === 'redacted_thinking') continue;
       if (block.type === 'tool_use' && _LEGACY_ARTIFACT_TOOLS.has(block.name)) continue;
+
       if (block.type === 'text') {
         scan(stripLegacy(block.text || ''), 'text', null);
         continue;
       }
+
+      if (block.type === 'tool_use') {
+        const input = block.input && typeof block.input === 'object' ? block.input : null;
+        const isClaudeDocs = /^mcp__Claude_Docs__/i.test(block.name || '') || block.integration_name === 'Claude Docs';
+        if (isClaudeDocs && input && input.container && typeof input.container === 'object') {
+          const slug = _normalizeUuid(input.container.id);
+          if (slug && !ARTIFACT_TYPE_SLUGS[slug]) {
+            const title = input.container.create && typeof input.container.create.name === 'string'
+              ? input.container.create.name
+              : null;
+            registry.upsert({
+              id: slug,
+              slug,
+              url: `https://claude.ai/code/artifact/${slug}`,
+              title,
+              kind: 'docs',
+              source: 'tool_use',
+              messageUuid: message.uuid,
+            });
+          }
+        }
+        let serialized;
+        try { serialized = JSON.stringify(block); } catch (e) { continue; }
+        const hints = input ? { ...input, ...(block.integration_name ? { integration_name: block.integration_name } : {}) } : null;
+        scan(serialized, 'tool_use', hints);
+        continue;
+      }
+
+      if (block.type === 'tool_result') {
+        const pairedToolUse = block.tool_use_id ? toolUsesById.get(block.tool_use_id) : null;
+        if (pairedToolUse && _LEGACY_ARTIFACT_TOOLS.has(pairedToolUse.name)) continue;
+
+        let handledStructured = false;
+
+        // 1. Artifact tool_result carries structured_content with exact artifact_id, title, and type.url.
+        const sc = block.structured_content;
+        if (sc && typeof sc === 'object') {
+          const slug = _normalizeUuid(sc.artifact_id);
+          if (slug && !ARTIFACT_TYPE_SLUGS[slug]) {
+            const typeSlug = sc.type && typeof sc.type === 'object' ? _extractUuidFromUrl(sc.type.url) : null;
+            const pairedUrl = pairedToolUse && pairedToolUse.input && typeof pairedToolUse.input.url === 'string'
+              ? pairedToolUse.input.url
+              : null;
+            const shortId = _extractShortIdFromUrl(pairedUrl) || _extractShortIdFromUrl(sc.url);
+            const url = (shortId && _isViewerArtifactUrl(pairedUrl) ? pairedUrl : null)
+              || (typeof sc.url === 'string' && ARTIFACT_LINK_RE.test(sc.url) ? sc.url : null)
+              || `https://claude.ai/code/artifact/${slug}`;
+            const kind = classifyArtifactKind(url, sc);
+            registry.upsert({
+              id: slug,
+              slug,
+              shortId,
+              typeSlug,
+              url,
+              title: typeof sc.title === 'string' ? sc.title : null,
+              kind,
+              source: 'tool_result',
+              messageUuid: message.uuid,
+            });
+            handledStructured = true;
+          }
+        }
+
+        // 2. mcp__Claude_Docs__* tool_result starts with JSON containing frame.slug, frame.url, and lids.f (tab fileId).
+        const firstText = Array.isArray(block.content)
+          ? (block.content.find(c => c && c.type === 'text' && typeof c.text === 'string')?.text || '')
+          : (typeof block.content === 'string' ? block.content : '');
+        const parsed = _parseLeadingJsonObject(firstText);
+        if (parsed && typeof parsed === 'object') {
+          const slug = _normalizeUuid(parsed.frame && parsed.frame.slug)
+            || _normalizeUuid(parsed.created && parsed.created.minted)
+            || _normalizeUuid(pairedToolUse && pairedToolUse.input && pairedToolUse.input.container && pairedToolUse.input.container.id);
+          const viewerUrl = (parsed.frame && (parsed.frame.url || parsed.frame.artifactUrl)) || null;
+          const shortId = _extractShortIdFromUrl(viewerUrl);
+          if ((slug && !ARTIFACT_TYPE_SLUGS[slug]) || shortId) {
+            const isClaudeDocs = /^mcp__Claude_Docs__/i.test(block.name || '')
+              || block.integration_name === 'Claude Docs'
+              || (pairedToolUse && (/^mcp__Claude_Docs__/i.test(pairedToolUse.name || '') || pairedToolUse.integration_name === 'Claude Docs'));
+            const fileId = (parsed.lids && typeof parsed.lids.f === 'string' && parsed.lids.f)
+              || (Array.isArray(parsed.acks) && parsed.acks[0] && typeof parsed.acks[0].minted === 'string' ? parsed.acks[0].minted : null);
+            const title = (pairedToolUse && pairedToolUse.input && pairedToolUse.input.container && pairedToolUse.input.container.create && typeof pairedToolUse.input.container.create.name === 'string')
+              ? pairedToolUse.input.container.create.name
+              : null;
+            const url = (viewerUrl && ARTIFACT_LINK_RE.test(viewerUrl) ? viewerUrl : null)
+              || (shortId ? `https://claude.ai/artifact/${shortId}` : `https://claude.ai/code/artifact/${slug}`);
+            registry.upsert({
+              id: slug || shortId,
+              slug,
+              shortId,
+              fileId,
+              url,
+              title,
+              kind: isClaudeDocs ? 'docs' : classifyArtifactKind(url, block),
+              source: 'tool_result',
+              messageUuid: message.uuid,
+            });
+            handledStructured = true;
+          }
+        }
+
+        if (!handledStructured) {
+          let serialized;
+          try { serialized = JSON.stringify(block); } catch (e) { continue; }
+          scan(serialized, 'tool_result', null);
+        }
+        continue;
+      }
+
       let serialized;
       try { serialized = JSON.stringify(block); } catch (e) { continue; }
-      const hints = block.type === 'tool_use' && block.input && typeof block.input === 'object' ? block.input : null;
-      scan(serialized, block.type || 'unknown', hints);
+      scan(serialized, block.type || 'unknown', null);
     }
   }
   if (typeof message.text === 'string') {
     scan(stripLegacy(message.text), 'text', null);
   }
 
-  return refs;
+  return registry.refs;
 }
 
 // All library artifact references on the conversation's current branch,
-// one per id, in order of first appearance.
+// one per artifact (unifying UUID and 22-char viewer ID), in order of first appearance.
 function collectArtifactRefs(data) {
-  const refs = [];
-  const byId = new Map();
+  const registry = _createArtifactRefRegistry();
   for (const message of getCurrentBranch(data)) {
     for (const ref of extractArtifactRefsFromMessage(message)) {
-      const prev = byId.get(ref.id);
-      if (!prev) {
-        byId.set(ref.id, ref);
-        refs.push(ref);
-        continue;
-      }
-      if (prev.title === _artifactFallbackTitle(prev.id, prev.url) && ref.title !== _artifactFallbackTitle(ref.id, ref.url)) prev.title = ref.title;
-      if (prev.kind === 'unknown' && ref.kind !== 'unknown') prev.kind = ref.kind;
+      registry.upsert(ref);
     }
   }
-  return refs;
+  return registry.refs;
 }
 
 // Group refs by the message they first appeared in, for the renderers.
@@ -1910,6 +2203,7 @@ if (typeof module !== 'undefined' && module.exports) {
     extractArtifactFiles,
     ARTIFACT_LINK_RE,
     ARTIFACT_KIND_LABELS,
+    ARTIFACT_TYPE_SLUGS,
     classifyArtifactKind,
     extractArtifactRefsFromMessage,
     collectArtifactRefs,

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.5.1] - 2026-12-06
+
+### Fixes
+- **Library artifact detection accuracy** — structured parsing of `Artifact` `tool_result` (`structured_content`) and `mcp__Claude_Docs__*` tool results now unifies each artifact's 22-character viewer link and UUID into a single entry (no duplicate rows), maps exact Anthropic `type_slug` UUIDs to real types (`Docs`, `Slides`, `Sheets`, `Design`, `Data`, `Whiteboard`), extracts Docs tab IDs (`lids.f`), and stops treating `structured_content.type.url` type-definition UUIDs as phantom artifacts
+
 ## [1.5.0] - 2026-12-05
 
 ### Fixes
