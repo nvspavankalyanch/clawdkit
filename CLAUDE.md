@@ -54,6 +54,7 @@ Keep it concise. Don't duplicate what's already here — update existing section
 - Write concise, descriptive commit messages: `Fix bulk export to always ZIP instead of individual downloads`
 - Not: `wip`, `fix stuff`, `update`, `final FINAL (1)`
 - Group related changes into one commit (e.g., Chrome + Firefox changes for the same fix = one commit)
+- **No AI attribution, ever:** no `Co-Authored-By`, `Claude-Session` or other co-author/collaborator lines in commit messages or PR descriptions. Before the first commit in a new environment, set `git config user.name "Pavan Kalyan"` and `git config user.email "nvspavankalyanch@gmail.com"` so commits aren't authored by a default bot identity
 - Don't push unless asked
 - **Branching**: Do all development on `testing` branch. Merge to `main` only when creating a release
 
