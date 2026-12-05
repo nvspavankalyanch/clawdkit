@@ -1,0 +1,58 @@
+{
+  "_meta": {
+    "captured": "2026-12-06",
+    "required_header": { "X-Frame-CP": "go" },
+    "metadata_endpoint": "GET https://claude.ai/api/frame/<ARTIFACT_UUID>?org=<ORG_ID>&via=user_open&bk=initial&actor=id&vt=1&rw=1&signed_out_doc=1&last=docs",
+    "export_endpoint": "POST https://claude.ai/api/frame/mcp/call?org=<ORG_ID>"
+  },
+  "sample_frame_metadata": {
+    "viewerPath": "/artifact/AbCdEfGhIjKlMnOpQrStUv",
+    "title": "Sample Project Plan",
+    "typeTitle": "Docs",
+    "typeSlug": "c8f0b311-af6a-4d22-a07b-61eb818fc35d",
+    "type": {
+      "slug": "c8f0b311-af6a-4d22-a07b-61eb818fc35d",
+      "current": "1796488847-9d8a",
+      "latest": "1796488847-9d8a"
+    },
+    "site": "docs",
+    "contentStore": "pages",
+    "ver": "1796488847-9d8a",
+    "live": "1796488847-9d8a",
+    "history": ["1796488847-9d8a"],
+    "files": [],
+    "assetToken": "<TOKEN>",
+    "readToken": "<TOKEN>",
+    "capabilities": {
+      "mcp": {
+        "token": "s.<TOKEN>",
+        "config": {
+          "servers": [
+            { "server": "Claude Docs", "tools": ["export"] }
+          ]
+        }
+      }
+    }
+  },
+  "sample_docs_export_request": {
+    "slug": "bbbbbbbb-2222-4222-8222-222222222222",
+    "server": "Claude Docs",
+    "tool": "export",
+    "input": {
+      "container": { "kind": "project", "id": "bbbbbbbb-2222-4222-8222-222222222222" },
+      "file": "19b14f1b-9c47",
+      "format": "markdown"
+    },
+    "mcpToken": "s.<TOKEN>"
+  },
+  "sample_docs_export_response": {
+    "result": {
+      "content": [
+        {
+          "type": "text",
+          "text": "{\"verdict\":\"allow\",\"rev\":1,\"data\":{\"name\":\"Sample Project Plan.md\",\"mime\":\"text/markdown\",\"format\":\"markdown\",\"renderer\":\"md-v1\",\"bytes\":41,\"notes\":[],\"ms\":85,\"delivery\":\"inline\",\"bytes_b64\":\"IyBTYW1wbGUgUHJvamVjdCBQbGFuCgpJbml0aWFsIGRyYWZ0Lgo=\"}}"
+        }
+      ]
+    }
+  }
+}

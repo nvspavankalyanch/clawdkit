@@ -1,0 +1,62 @@
+{
+  "_meta": {
+    "captured": "2026-12-06",
+    "required_header": { "X-Frame-CP": "go" },
+    "endpoints": {
+      "list": "GET https://claude.ai/api/frame/artifacts?rel=all&empty=exclude&limit=48&org=<ORG_ID>&with_folder=true&through_folders=true&sort=last_viewed",
+      "batch_lookup": "GET https://claude.ai/api/frame/artifacts?ids=<UUID1>,<UUID2>&rel=all&view=lean&org=<ORG_ID>",
+      "frames_compact": "GET https://claude.ai/api/frame/frames?limit=48&org=<ORG_ID>&view=compact",
+      "types": "GET https://claude.ai/api/frame/types?org=<ORG_ID>"
+    }
+  },
+  "core_type_slugs": {
+    "c8f0b311-af6a-4d22-a07b-61eb818fc35d": "Docs",
+    "3e9dc3d6-8a10-4143-ac0b-5af4f2b03a61": "Slides",
+    "c8d96734-5e32-4d19-8f44-7bfb7f01b7e0": "Sheets",
+    "bcd2878f-a88d-4094-a616-8e39d8a5fd8a": "Design",
+    "23336be2-ea67-47fa-abc1-ead8c645a326": "Design System",
+    "7dfcf06e-b15d-4b48-aeaf-1d6edfc6d7a0": "Data",
+    "b4ef24ed-f310-48cd-8ab3-011fe096f376": "Whiteboard",
+    "d72b990a-8f8a-4a2f-bfb6-004a47b7428a": "Migrated Design"
+  },
+  "sample_list_response": {
+    "artifacts": [
+      {
+        "kind": "page",
+        "id": "bbbbbbbb-2222-4222-8222-222222222222",
+        "rel": "mine",
+        "updated_at": "2026-12-05T16:40:47Z",
+        "created_at": "2026-12-05T16:40:47Z",
+        "open_url": "https://claude.ai/artifact/AbCdEfGhIjKlMnOpQrStUv",
+        "title": "Sample Project Plan",
+        "favicon": "📄",
+        "icon": "File",
+        "tint": "blue",
+        "icon_key": "file",
+        "type_title": "Docs",
+        "thumbnail_url": "https://thumbs.frame.claudeusercontent.com/bbbbbbbb-2222-4222-8222-222222222222/_f/snap_1796489019-e78d/_thumb.img?__frame_t=<TOKEN>",
+        "thumbnail_version": "000000000000000000000000",
+        "source": "chat",
+        "description": "Editable docs — sample description",
+        "audience": "owner",
+        "last_viewed_at": "2026-12-05T17:17:29Z",
+        "sort_time": "2026-12-05T17:17:29.28794Z",
+        "duplicable": true,
+        "duplicate_available": true,
+        "renamable": true,
+        "deletable": true,
+        "type_slug": "c8f0b311-af6a-4d22-a07b-61eb818fc35d",
+        "owner_account": "<USER_UUID>",
+        "last_edit": {
+          "conversation": ["aaaaaaaa-1111-4111-8111-111111111111"]
+        },
+        "can": ["move"]
+      }
+    ],
+    "next_page_token": null,
+    "last_edit_filled": true,
+    "last_viewed_filled": true,
+    "sort": "last_viewed",
+    "folders_enabled": true
+  }
+}
