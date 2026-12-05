@@ -7,7 +7,7 @@ chrome.runtime.onInstalled.addListener(() => {
 chrome.runtime.onInstalled.addListener(() => {
   chrome.tabs.query({ url: 'https://claude.ai/*' }, (tabs) => {
     tabs.forEach(tab => {
-      const files = ['jszip.min.js', 'utils.js', 'content.js', 'vendor/o200k_base.js', 'counter/constants.js', 'counter/bridge-client.js', 'counter/tokens.js', 'counter/ui.js', 'counter/main.js'];
+      const files = ['jszip.min.js', 'utils.js', 'artifact-fetch.js', 'content.js', 'vendor/o200k_base.js', 'counter/constants.js', 'counter/bridge-client.js', 'counter/tokens.js', 'counter/ui.js', 'counter/main.js'];
       // Clear injection guards first so updated scripts replace stale versions, then inject sequentially
       new Promise(resolve => {
         chrome.tabs.executeScript(tab.id, {
@@ -32,7 +32,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'ensureContentScript') {
     chrome.tabs.query({ active: true, currentWindow: true }, (tabs) => {
       if (tabs[0]) {
-        const files = ['jszip.min.js', 'utils.js', 'content.js', 'vendor/o200k_base.js', 'counter/constants.js', 'counter/bridge-client.js', 'counter/tokens.js', 'counter/ui.js', 'counter/main.js'];
+        const files = ['jszip.min.js', 'utils.js', 'artifact-fetch.js', 'content.js', 'vendor/o200k_base.js', 'counter/constants.js', 'counter/bridge-client.js', 'counter/tokens.js', 'counter/ui.js', 'counter/main.js'];
         // Inject sequentially; resolve/reject sendResponse when done or on first error
         files.reduce((promise, file) => {
           return promise.then(() => new Promise((resolve, reject) => {

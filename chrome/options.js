@@ -184,6 +184,45 @@ document.getElementById('obsidianFilenameTemplate').addEventListener('change', (
   });
 });
 
+// Library artifacts fetching & Docs export format
+function loadLibraryArtifactPrefs() {
+  const toggle = document.getElementById('fetchLibraryArtifactsToggle');
+  const formatSelect = document.getElementById('docsExportFormatSelect');
+  if (!toggle && !formatSelect) return;
+  chrome.storage.local.get(['fetchLibraryArtifacts', 'docsExportFormat'], (result) => {
+    const enabled = result.fetchLibraryArtifacts !== false;
+    if (toggle) toggle.checked = enabled;
+    if (formatSelect) {
+      formatSelect.value = result.docsExportFormat || 'markdown';
+      formatSelect.disabled = !enabled;
+    }
+  });
+}
+loadLibraryArtifactPrefs();
+
+const fetchLibToggleEl = document.getElementById('fetchLibraryArtifactsToggle');
+if (fetchLibToggleEl) {
+  fetchLibToggleEl.addEventListener('change', (e) => {
+    const enabled = e.target.checked;
+    const formatSelect = document.getElementById('docsExportFormatSelect');
+    if (formatSelect) formatSelect.disabled = !enabled;
+    chrome.storage.local.set({ fetchLibraryArtifacts: enabled }, () => {
+      showStatus('exportSettingsStatus', 'Saved.', 'success');
+      setTimeout(() => hideStatus('exportSettingsStatus'), 2000);
+    });
+  });
+}
+
+const docsFormatSelectEl = document.getElementById('docsExportFormatSelect');
+if (docsFormatSelectEl) {
+  docsFormatSelectEl.addEventListener('change', (e) => {
+    chrome.storage.local.set({ docsExportFormat: e.target.value }, () => {
+      showStatus('exportSettingsStatus', 'Saved.', 'success');
+      setTimeout(() => hideStatus('exportSettingsStatus'), 2000);
+    });
+  });
+}
+
 // Model display preference (browse view's Model column)
 function loadModelDisplayPref() {
   chrome.storage.local.get(['modelDisplay'], (result) => {

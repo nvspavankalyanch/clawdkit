@@ -1375,6 +1375,10 @@ async function exportConversation(conversationId, conversationName) {
   const extractArtifacts = document.getElementById('extractArtifacts').checked;
   const artifactFormat = document.getElementById('artifactFormat').value;
   const flattenArtifacts = document.getElementById('flattenArtifacts').checked;
+  const fetchLibEl = document.getElementById('fetchLibraryArtifacts');
+  const docsFmtEl = document.getElementById('docsExportFormat');
+  const fetchLibraryArtifacts = fetchLibEl ? fetchLibEl.checked : true;
+  const docsExportFormat = docsFmtEl ? docsFmtEl.value : 'markdown';
 
   // Tracked at function scope so the unified post-save toast can mention it
   let artifactCount = 0;
@@ -1428,7 +1432,14 @@ async function exportConversation(conversationId, conversationName) {
 
     // Check if we need to extract artifacts to separate files
     if (extractArtifacts || flattenArtifacts) {
-      const artifactFiles = extractArtifactFiles(data, artifactFormat);
+      let artifactFiles = extractArtifactFiles(data, artifactFormat);
+
+      if (artifactFiles.length > 0 && typeof resolveLibraryArtifactsForConversation === 'function') {
+        artifactFiles = await resolveLibraryArtifactsForConversation(orgId, data, artifactFiles, {
+          fetchLibraryArtifacts,
+          docsFormat: docsExportFormat,
+        });
+      }
 
       if (artifactFiles.length > 0) {
         artifactCount = artifactFiles.length;
@@ -1479,7 +1490,7 @@ async function exportConversation(conversationId, conversationName) {
         if (flattenArtifacts && !extractArtifacts) {
           const artifactsFolder = zip.folder('Artifacts');
           for (const artifact of artifactFiles) {
-            const filename = `${conversationName}_${artifact.filename}`;
+            const filename = `${conversationName}_${artifact.filename.replace('/', '_')}`;
             artifactsFolder.file(filename, artifact.content);
           }
         }
@@ -1747,6 +1758,11 @@ async function exportProject(projectId, projectName) {
 
     // Fetch each chat in batches, convert to markdown, extract artifacts
     progressText.textContent = `Exporting ${projectChats.length} conversation${projectChats.length === 1 ? '' : 's'}...`;
+    const fetchLibEl = document.getElementById('fetchLibraryArtifacts');
+    const docsFmtEl = document.getElementById('docsExportFormat');
+    const fetchLibraryArtifacts = fetchLibEl ? fetchLibEl.checked : true;
+    const docsExportFormat = docsFmtEl ? docsFmtEl.value : 'markdown';
+    const libraryArtifactCache = new Map();
     const chatUsedNames = new Set();
     const chatFolderNames = new Set();
     const artifactUsedNames = new Set();
@@ -1775,9 +1791,16 @@ async function exportProject(projectId, projectName) {
           const chatSubfolder = chatsFolder.folder(chatSubfolderName);
           chatSubfolder.file(chatFilename, convertToMarkdown(data, true, conv.uuid, false, true));
 
-          const artifacts = extractArtifactFiles(data, 'original');
+          let artifacts = extractArtifactFiles(data, 'original');
+          if (artifacts.length > 0 && typeof resolveLibraryArtifactsForConversation === 'function') {
+            artifacts = await resolveLibraryArtifactsForConversation(orgId, data, artifacts, {
+              fetchLibraryArtifacts,
+              docsFormat: docsExportFormat,
+              cache: libraryArtifactCache,
+            });
+          }
           for (const a of artifacts) {
-            const saved = dedupeName(`${safeChatBase}_${a.filename}`, artifactUsedNames);
+            const saved = dedupeName(`${safeChatBase}_${a.filename.replace('/', '_')}`, artifactUsedNames);
             artifactsFolder.file(saved, a.content);
             artifactEntries.push({ savedFilename: saved });
           }
@@ -1917,6 +1940,10 @@ async function exportAllFiltered() {
   const extractArtifacts = document.getElementById('extractArtifacts').checked;
   const artifactFormat = document.getElementById('artifactFormat').value;
   const flattenArtifacts = document.getElementById('flattenArtifacts').checked;
+  const fetchLibEl = document.getElementById('fetchLibraryArtifacts');
+  const docsFmtEl = document.getElementById('docsExportFormat');
+  const fetchLibraryArtifacts = fetchLibEl ? fetchLibEl.checked : true;
+  const docsExportFormat = docsFmtEl ? docsFmtEl.value : 'markdown';
 
   // PDF bulk export is not supported — check before disabling the button
   if (format === 'pdf') {
@@ -1991,6 +2018,7 @@ async function exportAllFiltered() {
   try {
     // Create a new ZIP file
     const zip = new JSZip();
+    const libraryArtifactCache = new Map();
     const total = conversationsToExport.length;
     let completed = 0;
     let failed = 0;
@@ -2030,13 +2058,21 @@ async function exportAllFiltered() {
           indexConversationText(data).catch(() => {});
 
           // Extract artifacts first to check if this conversation should be included
-          const artifactFiles = extractArtifactFiles(data, artifactFormat);
+          let artifactFiles = extractArtifactFiles(data, artifactFormat);
 
           // If chats are disabled and no artifacts, skip this conversation
           if (includeChats === false && artifactFiles.length === 0) {
             console.log(`Skipping ${conv.name} - no artifacts found (chats disabled)`);
             skipped++;
             return; // Skip this conversation in the promise
+          }
+
+          if ((extractArtifacts || flattenArtifacts) && artifactFiles.length > 0 && typeof resolveLibraryArtifactsForConversation === 'function') {
+            artifactFiles = await resolveLibraryArtifactsForConversation(orgId, data, artifactFiles, {
+              fetchLibraryArtifacts,
+              docsFormat: docsExportFormat,
+              cache: libraryArtifactCache,
+            });
           }
 
           // Generate filename and content based on format
@@ -2473,6 +2509,33 @@ function setupEventListeners() {
     exportFormatSelect.addEventListener('change', () => {
       syncPdfBulkExportState(isPdfBulkFormatSelected());
     });
+  }
+
+  // Library artifact fetch & Docs format preferences (shared with popup & options)
+  const fetchLibCheckbox = document.getElementById('fetchLibraryArtifacts');
+  const docsFormatSelect = document.getElementById('docsExportFormat');
+  if (fetchLibCheckbox || docsFormatSelect) {
+    const syncDocsFmtDisabled = () => {
+      if (fetchLibCheckbox && docsFormatSelect) {
+        docsFormatSelect.disabled = !fetchLibCheckbox.checked;
+      }
+    };
+    chrome.storage.local.get(['fetchLibraryArtifacts', 'docsExportFormat'], (res) => {
+      if (fetchLibCheckbox) fetchLibCheckbox.checked = res.fetchLibraryArtifacts !== false;
+      if (docsFormatSelect) docsFormatSelect.value = res.docsExportFormat || 'markdown';
+      syncDocsFmtDisabled();
+    });
+    if (fetchLibCheckbox) {
+      fetchLibCheckbox.addEventListener('change', () => {
+        chrome.storage.local.set({ fetchLibraryArtifacts: fetchLibCheckbox.checked });
+        syncDocsFmtDisabled();
+      });
+    }
+    if (docsFormatSelect) {
+      docsFormatSelect.addEventListener('change', () => {
+        chrome.storage.local.set({ docsExportFormat: docsFormatSelect.value });
+      });
+    }
   }
 
   // Export Project dropdown

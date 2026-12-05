@@ -418,6 +418,31 @@
               <input type="text" id="obsidianFilenameTemplate" placeholder="{{date}}-{{title}}" style="width:200px">
             </div>
           </div>
+          <div class="row">
+            <div class="row-l">
+              <div class="row-name">Fetch library artifacts</div>
+              <div class="row-help">Download Claude Docs content from your artifacts library during ZIP exports. Other types fall back to links.</div>
+            </div>
+            <div class="row-r">
+              <label class="tog">
+                <input type="checkbox" id="fetchLibraryArtifactsToggle" checked>
+                <span class="tog-track"></span>
+              </label>
+            </div>
+          </div>
+          <div class="row">
+            <div class="row-l">
+              <div class="row-name">Docs export format</div>
+              <div class="row-help">File format used when downloading Claude Docs library artifacts.</div>
+            </div>
+            <div class="row-r">
+              <select id="docsExportFormatSelect">
+                <option value="markdown">Markdown (.md)</option>
+                <option value="docx">Word (.docx)</option>
+                <option value="pdf">PDF (.pdf)</option>
+              </select>
+            </div>
+          </div>
           <div id="exportSettingsStatus" class="status" style="margin: 0 22px 16px;"></div>
         </div>
       </div>

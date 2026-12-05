@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "ClawdKit for Claude.ai",
-  "version": "1.5.1",
+  "version": "1.6.0",
   "description": "Export, search, and manage your Claude.ai conversations. Token counter, usage bars, folders, and Obsidian export - all in one.",
   "permissions": [
     "activeTab",
@@ -25,6 +25,7 @@
       "js": [
         "jszip.min.js",
         "utils.js",
+        "artifact-fetch.js",
         "content.js",
         "vendor/o200k_base.js",
         "counter/constants.js",

@@ -155,7 +155,9 @@ document.getElementById('exportCurrent').addEventListener('click', async () => {
       includeArtifacts: document.getElementById('includeArtifacts').checked,
       extractArtifacts: document.getElementById('extractArtifacts').checked,
       artifactFormat: document.getElementById('artifactFormat').value,
-      flattenArtifacts: document.getElementById('flattenArtifacts').checked
+      flattenArtifacts: document.getElementById('flattenArtifacts').checked,
+      fetchLibraryArtifacts: document.getElementById('fetchLibraryArtifacts')?.checked !== false,
+      docsExportFormat: document.getElementById('docsExportFormat')?.value || 'markdown'
     }, (response) => {
       if (chrome.runtime.lastError) {
         console.error('Chrome runtime error:', chrome.runtime.lastError);
@@ -209,7 +211,9 @@ document.getElementById('exportCurrent').addEventListener('click', async () => {
       includeArtifacts: document.getElementById('includeArtifacts').checked,
       extractArtifacts: document.getElementById('extractArtifacts').checked,
       artifactFormat: document.getElementById('artifactFormat').value,
-      flattenArtifacts: document.getElementById('flattenArtifacts').checked
+      flattenArtifacts: document.getElementById('flattenArtifacts').checked,
+      fetchLibraryArtifacts: document.getElementById('fetchLibraryArtifacts')?.checked !== false,
+      docsExportFormat: document.getElementById('docsExportFormat')?.value || 'markdown'
     }, (response) => {
       if (chrome.runtime.lastError) {
         console.error('Chrome runtime error:', chrome.runtime.lastError);

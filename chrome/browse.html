@@ -703,6 +703,14 @@
             <label class="exp-label" title="Extract to nested folders"><input type="checkbox" id="extractArtifacts"> Nested</label>
             <label class="exp-label" title="Flatten artifact structure"><input type="checkbox" id="flattenArtifacts"> Flat</label>
           </div>
+          <div class="exp-row" style="margin-top:6px">
+            <label class="exp-label" title="Download Claude Docs content from your artifacts library"><input type="checkbox" id="fetchLibraryArtifacts" checked> Fetch library artifacts</label>
+            <select class="exp-select" id="docsExportFormat" title="Format for downloaded Claude Docs">
+              <option value="markdown">Docs: Markdown</option>
+              <option value="docx">Docs: Word (.docx)</option>
+              <option value="pdf">Docs: PDF</option>
+            </select>
+          </div>
         </div>
       </div>
     </div>
@@ -749,6 +757,7 @@
 <script src="browse-init.js"></script>
 <script src="jszip.min.js"></script>
 <script src="utils.js"></script>
+<script src="artifact-fetch.js"></script>
 <script src="browse.js"></script>
 </body>
 </html>

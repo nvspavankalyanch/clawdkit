@@ -1,5 +1,11 @@
 # Changelog
 
+## [1.6.0] - 2026-12-06
+
+### Features
+- **Claude Docs library artifact content export** — ZIP exports (single chat, Export All, Browse single/bulk, and Project export, both nested and flat) now download Claude Docs library artifacts directly from `claude.ai` using your active session cookies (`X-Frame-CP: go`, no new host permissions). `_library_artifacts.md` updates with each artifact's resolved type and status (`Exported (<filename>)` or the exact fallback reason on 401/403/404/429/timeout). Other library artifact types (Slides, Design, Sheets, etc.) continue to export as links
+- **Library artifact export controls** — added a "Fetch Docs" / "Fetch library artifacts" toggle (on by default) and Docs format selector (`Markdown`, `Word (.docx)`, `PDF`, Markdown default) across Popup, Browse, and Options, persisted in `chrome.storage.local`
+
 ## [1.5.1] - 2026-12-06
 
 ### Fixes

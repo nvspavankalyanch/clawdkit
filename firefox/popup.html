@@ -213,12 +213,18 @@
     <option value="text">Plain Text</option>
     <option value="json">JSON</option>
   </select>
+  <select id="docsExportFormat" style="display:none">
+    <option value="markdown">Markdown</option>
+    <option value="docx">Word (.docx)</option>
+    <option value="pdf">PDF</option>
+  </select>
   <input type="checkbox" id="includeChats" checked style="display:none">
   <input type="checkbox" id="includeThinking" style="display:none">
   <input type="checkbox" id="includeMetadata" style="display:none">
   <input type="checkbox" id="includeArtifacts" style="display:none">
   <input type="checkbox" id="extractArtifacts" style="display:none">
   <input type="checkbox" id="flattenArtifacts" style="display:none">
+  <input type="checkbox" id="fetchLibraryArtifacts" checked style="display:none">
 
   <div class="pop">
     <div class="accent-bar"></div>
@@ -281,6 +287,19 @@
           <div class="chip" id="chip-includeArtifacts" aria-pressed="false" role="checkbox" tabindex="0">Inline</div>
           <div class="chip" id="chip-extractArtifacts" aria-pressed="false" role="checkbox" tabindex="0">Nested</div>
           <div class="chip" id="chip-flattenArtifacts" aria-pressed="false" role="checkbox" tabindex="0">Flat</div>
+        </div>
+        <div class="opts" style="margin-top:6px">
+          <div class="opt" id="opt-fetchLibraryArtifacts" aria-checked="true" role="checkbox" tabindex="0" style="gap:8px;padding:4px 0">
+            <div class="opt-txt">
+              <div class="opt-name">Fetch Docs</div>
+            </div>
+            <div class="seg" id="seg-docsExportFormat" role="group" aria-label="Docs format" style="flex:0 0 auto;padding:2px;gap:2px;border-radius:8px">
+              <button data-value="markdown" aria-pressed="true" style="padding:2px 7px;font-size:11px;border-radius:6px">MD</button>
+              <button data-value="docx" aria-pressed="false" style="padding:2px 7px;font-size:11px;border-radius:6px">DOCX</button>
+              <button data-value="pdf" aria-pressed="false" style="padding:2px 7px;font-size:11px;border-radius:6px">PDF</button>
+            </div>
+            <div class="sw"></div>
+          </div>
         </div>
       </div>
     </div>

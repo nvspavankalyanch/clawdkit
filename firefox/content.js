@@ -270,8 +270,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
         // Check if we need to extract artifacts to separate files
         if (request.extractArtifacts || request.flattenArtifacts) {
-          // Extract artifacts
-          const artifactFiles = extractArtifactFiles(data, request.artifactFormat || 'original');
+          // Extract artifacts (and fetch supported library artifacts like Docs)
+          let artifactFiles = extractArtifactFiles(data, request.artifactFormat || 'original');
+
+          if (artifactFiles.length > 0 && typeof resolveLibraryArtifactsForConversation === 'function') {
+            artifactFiles = await resolveLibraryArtifactsForConversation(request.orgId, data, artifactFiles, {
+              fetchLibraryArtifacts: request.fetchLibraryArtifacts !== false,
+              docsFormat: request.docsExportFormat || 'markdown',
+            });
+          }
 
           if (artifactFiles.length > 0) {
             // Create a ZIP with artifacts (and optionally conversation)
@@ -522,6 +529,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         if (request.extractArtifacts || request.flattenArtifacts) {
           // When extracting artifacts (nested or flat), always create a ZIP
           const zip = new JSZip();
+          const libraryArtifactCache = new Map();
           let processed = 0;
           let included = 0;
           let errors = [];
@@ -537,7 +545,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
               fullConv.model = inferModel(fullConv);
 
               // Extract artifacts first to check if this conversation should be included
-              const artifactFiles = extractArtifactFiles(fullConv, request.artifactFormat || 'original');
+              let artifactFiles = extractArtifactFiles(fullConv, request.artifactFormat || 'original');
 
               // If chats are disabled and no artifacts, skip this conversation
               if (request.includeChats === false && artifactFiles.length === 0) {
@@ -545,6 +553,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                 // Add a small delay to avoid overwhelming the API
                 await new Promise(resolve => setTimeout(resolve, 500));
                 continue;
+              }
+
+              // Fetch supported library artifacts (Docs) with shared per-export cache
+              if (artifactFiles.length > 0 && typeof resolveLibraryArtifactsForConversation === 'function') {
+                artifactFiles = await resolveLibraryArtifactsForConversation(request.orgId, fullConv, artifactFiles, {
+                  fetchLibraryArtifacts: request.fetchLibraryArtifacts !== false,
+                  docsFormat: request.docsExportFormat || 'markdown',
+                  cache: libraryArtifactCache,
+                });
               }
 
               // Sanitize folder name

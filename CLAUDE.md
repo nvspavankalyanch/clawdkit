@@ -27,7 +27,8 @@ Keep it concise. Don't duplicate what's already here — update existing section
 
 ## Key Files (under `chrome/` and `firefox/`)
 - `content.js` — Content script injected on claude.ai pages (handles API calls, popup export actions)
-- `utils.js` — Shared utilities (convertToMarkdown, convertToText, downloadFile, extractArtifactFiles, etc.)
+- `utils.js` — Shared utilities (convertToMarkdown, convertToText, downloadFile, extractArtifactFiles, collectArtifactRefs, etc.)
+- `artifact-fetch.js` — Library artifact content fetcher (Step 3: Claude Docs via same-origin `/api/frame/*` with `X-Frame-CP: go`, concurrency cap, timeout, per-export cache, link-only fallback)
 - `browse.js` — Browse page logic (filtering, sorting, has its own export functions, always ZIPs)
 - `background.js` — Re-injects content scripts on install/update
 - `jszip.min.js` — ZIP library
@@ -90,7 +91,7 @@ Every code change to `chrome/` must also be applied to `firefox/`. The files are
 Update `"version"` in BOTH `chrome/manifest.json` AND `firefox/manifest.json`.
 
 ### background.js must inject ALL content scripts
-When re-injecting into already-open tabs (on install/update), background.js must inject all files: `jszip.min.js`, `utils.js`, `content.js`, plus all counter scripts (`vendor/o200k_base.js`, `counter/constants.js`, `counter/bridge-client.js`, `counter/tokens.js`, `counter/ui.js`, `counter/main.js`). Missing any file causes "not defined" errors on already-open tabs.
+When re-injecting into already-open tabs (on install/update), background.js must inject all files: `jszip.min.js`, `utils.js`, `artifact-fetch.js`, `content.js`, plus all counter scripts (`vendor/o200k_base.js`, `counter/constants.js`, `counter/bridge-client.js`, `counter/tokens.js`, `counter/ui.js`, `counter/main.js`). Missing any file causes "not defined" errors on already-open tabs.
 
 ### Multi-file exports must always be ZIPped
 Any export producing more than one file should always create a ZIP — never trigger individual browser downloads.
@@ -134,7 +135,7 @@ When merging `testing` → `main` for a release, flip both manifest names to dro
 - **Popup "Export Current"** → sends message to content script on the active claude.ai tab
 - **Popup "Export All"** → sends message to content script, which fetches all conversations and ZIPs them
 - **Browse page** → loads conversation list via content script relay (`sendMessageToClaudeTab`), then exports directly via `fetch()` to claude.ai API
-- **Library artifacts** (Sep 2026+ Docs/Slides/Design/etc.) are only *linked* from the chat JSON. `collectArtifactRefs` (utils.js) finds the links; `extractArtifactFiles` appends `_library_artifacts.md` when any exist — that is the single seam every export path goes through, so content.js/browse.js need no per-site changes. Renderers add a link line per artifact. Content fetching is not built yet (see the library artifacts item in docs/TODO.md)
+- **Library artifacts** (Sep 2026+ Docs/Slides/Design/etc.) are linked from the chat JSON (`Artifact` `structured_content`, `mcp__Claude_Docs__*` results, and `claude.ai/artifact/...` links). `collectArtifactRefs` (utils.js) unifies UUID + 22-char viewer IDs and maps exact `type_slug` UUIDs; `extractArtifactFiles` appends `_library_artifacts.md`; `artifact-fetch.js` (`resolveLibraryArtifactsForConversation`) downloads Claude Docs via same-origin `/api/frame/*` (`X-Frame-CP: go`, no new host permissions) and updates `_library_artifacts.md` with export status or fallback reasons. Slides/Design/Sheets content fetching comes in later steps (see docs/TODO.md)
 - **Legacy output is snapshot-pinned** in `tests/legacy-regression.test.js` — if a snapshot changes, the change touched legacy exports; don't update snapshots without meaning to
 
 ### Chrome vs Firefox API Differences
