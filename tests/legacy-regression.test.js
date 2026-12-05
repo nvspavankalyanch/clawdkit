@@ -35,7 +35,15 @@ describe('legacy chat export — unchanged output', () => {
   });
 
   it('HTML (PDF)', () => {
-    expect(convertToHTML(legacy, ID, { theme: 'light' })).toMatchSnapshot();
+    const orig = Date.prototype.toLocaleDateString;
+    const spy = vi.spyOn(Date.prototype, 'toLocaleDateString').mockImplementation(function (locale, opts) {
+      return orig.call(this, locale ?? 'en-US', { timeZone: 'UTC', ...opts });
+    });
+    try {
+      expect(convertToHTML(legacy, ID, { theme: 'light' })).toMatchSnapshot();
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   it('artifact files, every format', () => {
