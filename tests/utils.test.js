@@ -452,6 +452,21 @@ describe('inferModel', () => {
     // Oct 2026 = claude-fable-5-1 era
     expect(inferModel({ model: null, created_at: '2026-10-15T00:00:00Z' }))
       .toBe('claude-fable-5-1');
+    // Nov 9, 2026 onward = claude-fable-5-2 era
+    expect(inferModel({ model: null, created_at: '2026-11-09T00:00:00Z' }))
+      .toBe('claude-fable-5-2');
+    expect(inferModel({ model: null, created_at: '2026-11-08T23:59:59Z' }))
+      .toBe('claude-fable-5-1');
+  });
+
+  it('formats and badges the latest models', () => {
+    expect(formatModelName('claude-fable-5-2')).toBe('Claude Fable 5.2');
+    expect(formatModelName('claude-mythos-5-2')).toBe('Claude Mythos 5.2');
+    expect(formatModelName('claude-opus-5-5')).toBe('Claude Opus 5.5');
+    expect(formatModelName('claude-sonnet-5-5')).toBe('Claude Sonnet 5.5');
+    expect(formatModelName('claude-haiku-5-5')).toBe('Claude Haiku 5.5');
+    expect(getModelBadgeClass('claude-fable-5-2')).toBe('fable');
+    expect(getModelBadgeClass('claude-mythos-5-2')).toBe('mythos');
   });
 
   it('returns the earliest timeline entry for pre-timeline dates', () => {

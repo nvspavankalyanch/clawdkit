@@ -1707,6 +1707,8 @@ const DEFAULT_MODEL_TIMELINE = [
   { date: new Date('2026-09-01'), model: 'claude-sonnet-5-5' },
   { date: new Date('2026-09-15'), model: 'claude-haiku-5-5' },
   { date: new Date('2026-10-01'), model: 'claude-fable-5-1' },
+  // Mythos 5.2 (Nov 9, 2026) is restricted access, never a claude.ai default
+  { date: new Date('2026-11-09'), model: 'claude-fable-5-2' },
 ];
 
 // Returns conversation.model if set; otherwise infers from created_at via the timeline

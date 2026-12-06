@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.1] - 2026-12-06
+
+### Features
+- **Claude Fable 5.2 support** — chats with no model recorded that were created on or after Nov 9, 2026 are now labeled Claude Fable 5.2 (`claude-fable-5-2`). Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 are covered by tests for model names and badge colors
+
 ## [1.6.0] - 2026-12-06
 
 ### Features
