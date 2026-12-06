@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.6.2] - 2026-12-06
+
+### Fixes
+- **Mythos model badge** — Claude Mythos chats (limited-availability models listed on the Anthropic models overview) now get a colored badge in the browse table instead of an unstyled one, in both light and dark themes
+
 ## [1.6.1] - 2026-12-06
 
 ### Features

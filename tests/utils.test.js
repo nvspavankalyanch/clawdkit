@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
 import utils from '../chrome/utils.js';
 
 const {
@@ -758,4 +759,19 @@ describe('visual SVG styling (claude.ai host CSS baked in)', () => {
     const arts = extractArtifactsFromMessage(widget('<div>plain</div>'));
     expect(arts[0].content).toBe('<div>plain</div>');
   });
+});
+
+// Every badge class getModelBadgeClass can return needs a style on the browse
+// page, otherwise that family's chats show an unstyled badge (Mythos did, before v1.6.2).
+describe('model badge styles on the browse page', () => {
+  const families = ['sonnet', 'opus', 'haiku', 'fable', 'mythos'];
+  for (const browser of ['chrome', 'firefox']) {
+    it(`${browser}/browse.html styles every model family`, () => {
+      const html = readFileSync(new URL(`../${browser}/browse.html`, import.meta.url), 'utf8');
+      for (const family of families) {
+        expect(getModelBadgeClass(`claude-${family}-5-2`)).toBe(family);
+        expect(html, `${family} badge rule`).toContain(`.model-badge.${family} {`);
+      }
+    });
+  }
 });
