@@ -6,6 +6,16 @@
 
 ### High Priority 🟠
 
+- **Export Claude Code sessions and Cowork projects (found 2026-12-17, not exported today)**
+  - These are NOT in `chat_conversations`, so Export All misses them completely. Test account: 23 sessions, 4 Cowork projects
+  - All on `https://claude.ai/v1/code/...` (same-origin, session cookies) and need the headers `anthropic-version: 2023-06-01`, `anthropic-beta: ccr-byoc-2025-07-29,ccr-triggers-2026-01-30`, `x-organization-uuid: <org>`; without `anthropic-version` it returns 400
+  - **Sessions:** `GET /v1/code/sessions?limit=100` (`next_cursor` paging). Fields: `title`, `status` (active/archived), `environment_kind` (anthropic_cloud, bridge, none), `config.origin` (web_claude_ai, desktop_app, claude_code_vscode), `config.sources` (git repo), `config.model`, `tags`
+  - **Cowork projects ("channels"):** `GET /v1/code/channels?scope=all` (`scope` is required: `joined` or `all`). Fields: `name`, `topic`, `channel_session_id`, `overview_session_id`, `thread_count`, `members`, `guests`, `memory_enabled`, `visibility`. The sidebar "Projects" link now goes to `/cowork/projects`
+  - **Transcripts:** `GET /v1/code/sessions/<id>/events?limit=200` (`next_cursor` paging). Events with `event_type` user / assistant / system / result carry Messages API style `payload.message.content` blocks (text, tool_use, tool_result); skip `control_request` / `control_response` / `rate_limit_event`
+  - **Channel memory:** `GET /v1/code/memory/channel/<id>` returned 404 "code memory agent not found" on the test account, so the success shape is unknown
+  - **Scheduled tasks:** `GET /api/organizations/<org>/cowork/scheduled_tasks` (name, schedule, `persistent_session_id`, `chat_project_id`)
+  - Never call: `POST /cowork/sessions` (creates a session), anything under `/terminal`, `/client/presence`, `/heartbeat_check`
+
 - **Library artifacts: export remaining content types (steps 4–6; Steps 0 & 3 DONE 2026-12-06)**
   - v1.5.1 fixed structured detection (`Artifact` `structured_content` + `mcp__Claude_Docs__*`, core `type_slug` map, dual short-ID/UUID deduping, skipping `type.url` false positives) and v1.6.0 shipped Step 3 (**Claude Docs** content export via `artifact-fetch.js`, same-origin `claude.ai`, zero new host permissions, Markdown/DOCX/PDF format choice + toggle in popup/browse/options)
   - **Step 0 findings (live-verified 2026-12-06; redacted fixtures in `tests/fixtures/new-artifacts/`):**
@@ -63,9 +73,9 @@
 
 ### Medium Priority 🟡
 
-- **Claude Duet export (needs live check)**
-  - `claude.ai/duet` is new (Dec 2026). Its API only loads on that page, which the browser automation can't open, so it's unverified whether Duet sessions show up in `chat_conversations` (none had `is_multiplayer: true` on the test account)
-  - Next step: open `/duet` manually with DevTools Network open, note the endpoints, then decide if Export All needs a Duet folder
+- **Claude Duet (checked 2026-12-17, nothing to export yet)**
+  - The `/duet` page can't be opened by browser automation, so it was traced through claude.ai's JS instead. The only Duet specific code is routes (`/duet`, `/duet-invite/<code>`, `/claude-duet-waitlist`), analytics events and a "Claude Duet" chat title. No Duet API endpoint exists
+  - The test account has no Duet data: no `is_multiplayer` chats and no channels with members or guests. Its messaging UI ("message from a teammate / team lead / another session") is shared with Cowork projects, so Duet data most likely shows up as channels or sessions (see the High Priority item). Recheck once an account actually uses Duet
 
 - **Personal preferences and memory in the popup UI**
   - Memory export (v1.7.0) is controlled only from Options; consider a toggle in the popup and browse export panels like "Fetch library artifacts"
