@@ -520,11 +520,22 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         console.log(`Fetched ${conversations.length} conversations`);
 
         // Load Obsidian filename template (only used when format === 'obsidian')
-        let obsidianTemplate = '';
-        if (request.format === 'obsidian') {
-          const storageData = await new Promise(resolve => chrome.storage.local.get(['obsidianFilenameTemplate'], resolve));
-          obsidianTemplate = storageData.obsidianFilenameTemplate || '';
-        }
+        // and the memory export preference (on unless turned off in Options)
+        const storageData = await new Promise(resolve => chrome.storage.local.get(['obsidianFilenameTemplate', 'includeMemory'], resolve));
+        const obsidianTemplate = request.format === 'obsidian' ? (storageData.obsidianFilenameTemplate || '') : '';
+        // Artifacts-only exports stay artifacts-only
+        const includeMemory = storageData.includeMemory !== false && request.includeChats !== false;
+
+        // Account memory and personal preferences go in a top-level _memory/ folder
+        const addMemory = async (zip) => {
+          if (!includeMemory || typeof addMemoryToZipFolder !== 'function') return null;
+          try {
+            return await addMemoryToZipFolder(zip.folder('_memory'), request.orgId);
+          } catch (err) {
+            console.error('Memory export failed:', err);
+            return null;
+          }
+        };
 
         if (request.extractArtifacts || request.flattenArtifacts) {
           // When extracting artifacts (nested or flat), always create a ZIP
@@ -634,6 +645,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             }
           }
 
+          await addMemory(zip);
+
           // Generate and download ZIP
           const exportedIds = conversations.map(c => c.uuid).filter(id => !failedUuids.has(id));
           recordExportTimestamps(exportedIds);
@@ -720,6 +733,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             }
           }
 
+          await addMemory(zip);
+
           // Generate and download ZIP
           const exportedIds2 = conversations.map(c => c.uuid).filter(id => !failedUuids2.has(id));
           recordExportTimestamps(exportedIds2);
@@ -780,6 +795,14 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         });
       });
 
+    return true;
+  }
+
+  // Handle fetchMemory request from browse page (same-origin reads on claude.ai)
+  if (request.action === 'fetchMemory') {
+    fetchMemoryData(request.orgId, { projectUuid: request.projectUuid || null })
+      .then(data => sendResponse({ success: true, data }))
+      .catch(error => sendResponse({ success: false, error: error.message }));
     return true;
   }
 

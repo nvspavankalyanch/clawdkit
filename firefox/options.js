@@ -223,6 +223,20 @@ if (docsFormatSelectEl) {
   });
 }
 
+// Memory export (Export All + project exports)
+const includeMemoryToggleEl = document.getElementById('includeMemoryToggle');
+if (includeMemoryToggleEl) {
+  chrome.storage.local.get(['includeMemory'], (result) => {
+    includeMemoryToggleEl.checked = result.includeMemory !== false;
+  });
+  includeMemoryToggleEl.addEventListener('change', (e) => {
+    chrome.storage.local.set({ includeMemory: e.target.checked }, () => {
+      showStatus('exportSettingsStatus', 'Saved.', 'success');
+      setTimeout(() => hideStatus('exportSettingsStatus'), 2000);
+    });
+  });
+}
+
 // Model display preference (browse view's Model column)
 function loadModelDisplayPref() {
   chrome.storage.local.get(['modelDisplay'], (result) => {

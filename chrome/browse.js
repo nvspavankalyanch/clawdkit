@@ -1630,7 +1630,24 @@ async function fetchProjectFiles(projectId) {
   return res.json();
 }
 
-function buildClaudeMd(project, chats, knowledgeEntries, manifestFilename, artifactEntries) {
+// Fetch memory through the content script (same-origin on claude.ai) and write it
+// into a ZIP folder. Respects the includeMemory option. Never throws.
+async function addBrowseMemory(folder, opts = {}) {
+  const enabled = await new Promise(resolve => chrome.storage.local.get(['includeMemory'], r => resolve(r.includeMemory !== false)));
+  if (!enabled || typeof addMemoryToZipFolder !== 'function') return null;
+  try {
+    const res = await sendMessageToClaudeTab('fetchMemory', { orgId, projectUuid: opts.projectUuid || null });
+    const built = buildMemoryExportFiles(res.data, { projectName: opts.projectName });
+    if (opts.skipIfEmpty && built.isEmpty) return null;
+    for (const f of built.files) folder.file(f.path, f.content);
+    return built;
+  } catch (e) {
+    console.error('Memory export failed:', e);
+    return null;
+  }
+}
+
+function buildClaudeMd(project, chats, knowledgeEntries, manifestFilename, artifactEntries, memory = null) {
   const lines = [];
   lines.push(`# Project Context: ${project.name || 'Untitled'}`);
   lines.push('');
@@ -1680,6 +1697,13 @@ function buildClaudeMd(project, chats, knowledgeEntries, manifestFilename, artif
     for (const entry of artifactEntries) {
       lines.push(`- @context/artifacts/${entry.savedFilename}`);
     }
+    lines.push('');
+  }
+
+  if (memory && !memory.isEmpty) {
+    lines.push('## Project Memory');
+    lines.push('');
+    lines.push('What Claude remembers from this project\'s chats: @context/memory/README.md');
     lines.push('');
   }
 
@@ -1828,7 +1852,15 @@ async function exportProject(projectId, projectName) {
 
     if (cancelled) return;
 
-    root.file('CLAUDE.md', buildClaudeMd(project, projectChats, knowledgeEntries, manifestFilename, artifactEntries));
+    progressText.textContent = 'Exporting project memory...';
+    const memory = await addBrowseMemory(root.folder('context').folder('memory'), {
+      projectUuid: projectId,
+      projectName: project.name || projectName,
+      skipIfEmpty: true,
+    });
+    if (cancelled) return;
+
+    root.file('CLAUDE.md', buildClaudeMd(project, projectChats, knowledgeEntries, manifestFilename, artifactEntries, memory));
 
     progressText.textContent = 'Building ZIP...';
     const blob = await zip.generateAsync(
@@ -2183,6 +2215,15 @@ async function exportAllFiltered() {
     }
     
     if (cancelExport) return;
+
+    // Exporting every conversation counts as a full export, so add account memory too
+    const isFullExport = selectedConversations.size === 0
+      && filteredConversations.length === allConversations.length
+      && includeChats !== false;
+    if (isFullExport) {
+      progressText.textContent = 'Exporting memory...';
+      await addBrowseMemory(zip.folder('_memory'));
+    }
 
     // Generate and download the ZIP file
     progressText.textContent = 'Creating ZIP file...';

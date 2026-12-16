@@ -63,6 +63,13 @@
 
 ### Medium Priority 🟡
 
+- **Claude Duet export (needs live check)**
+  - `claude.ai/duet` is new (Dec 2026). Its API only loads on that page, which the browser automation can't open, so it's unverified whether Duet sessions show up in `chat_conversations` (none had `is_multiplayer: true` on the test account)
+  - Next step: open `/duet` manually with DevTools Network open, note the endpoints, then decide if Export All needs a Duet folder
+
+- **Personal preferences and memory in the popup UI**
+  - Memory export (v1.7.0) is controlled only from Options; consider a toggle in the popup and browse export panels like "Fetch library artifacts"
+
 - **Artifact indicators in browse table**
   - Show icon next to conversation name if it contains artifacts
   - Add filter options in funnel dropdown: with artifacts / without artifacts
@@ -167,6 +174,11 @@
 (none currently open)
 
 ## Completed ✅
+
+- **Memory export** (v1.7.0)
+  - Export All (popup) and full Browse exports add a `_memory/` folder; project exports add `context/memory/` and link it from `CLAUDE.md`
+  - Covers file based memory (`POST /melange/list` + `/melange/read`), classic memory (`GET /memory`, `?project_uuid=`), and personal preferences (`GET /api/account_profile`)
+  - "Include memory" toggle in Options (on by default); tests in `tests/memory-export.test.js`
 
 - **Library artifacts: structured detection & Claude Docs content export** (v1.5.1 – v1.6.0)
   - Step 0 live discovery completed on `claude.ai/artifacts`, Docs, Slides, Sheets, Design, and `chat_conversations/...?tree=True`; redacted fixtures saved in `tests/fixtures/new-artifacts/`

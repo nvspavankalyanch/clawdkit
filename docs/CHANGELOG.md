@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.7.0] - 2026-12-16
+
+### Features
+- **Memory export** - Export All now adds a `_memory` folder with everything Claude remembers about you: each memory file (preferences, areas, people, and so on) in its own Markdown file, a README index grouped by category, your personal preferences from Settings, and classic memory for accounts still on the older memory system. Browse exports that include every chat get the same folder
+- **Project memory in project exports** - project exports now include that project's memory under `context/memory`, linked from `CLAUDE.md`, when the project has any
+- **Include memory option** - a new toggle in Options (on by default) turns memory export off. Memory is only read, never changed, and uses your existing claude.ai session with no new permissions
+
 ## [1.6.2] - 2026-12-06
 
 ### Fixes

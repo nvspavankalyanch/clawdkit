@@ -2182,6 +2182,266 @@ function collectConversationFiles(data) {
   return files;
 }
 
+// ---------------------------------------------------------------------------
+// Memory export
+//
+// claude.ai has two memory systems, and an account uses one of them
+// (GET /memory/settings -> memory_mode):
+//   - file based memory ("melange"): POST /melange/list returns file metadata,
+//     POST /melange/read {path} returns one file with its content. Project
+//     memory lives under the path prefix /projects/<uuid>/.
+//   - classic memory: GET /memory returns one text blob, ?project_uuid= scopes
+//     it to a project.
+// Personal preferences (Settings > General) come from GET /api/account_profile.
+// Everything is read only, same-origin claude.ai with the session cookies.
+
+const MEMORY_READ_CONCURRENCY = 3;
+
+function _memorySafePath(path) {
+  const segs = String(path || '')
+    .split('/')
+    .map(s => s.trim())
+    .filter(s => s && s !== '.' && s !== '..')
+    .map(s => s.replace(/[<>:"\\|?*\x00-\x1f]/g, '_'));
+  return segs.length ? segs.join('/') : null;
+}
+
+async function _memoryJson(fetchImpl, url, init = {}) {
+  const headers = { 'Accept': 'application/json' };
+  if (init.body) headers['Content-Type'] = 'application/json';
+  const res = await fetchImpl(url, { credentials: 'include', ...init, headers });
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+// Fetch everything memory related for the account, or for one project when
+// options.projectUuid is set. Never throws: problems land in data.errors.
+async function fetchMemoryData(orgId, options = {}) {
+  // Firefox content scripts: content.fetch sends requests as the page (same-origin)
+  const pageFetch = (typeof content !== 'undefined' && content && typeof content.fetch === 'function') ? content.fetch.bind(content) : null;
+  const fetchImpl = options.fetchImpl || pageFetch || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+  const projectUuid = options.projectUuid || null;
+  const base = `https://claude.ai/api/organizations/${orgId}`;
+  const data = {
+    scope: projectUuid ? 'project' : 'account',
+    projectUuid,
+    settings: null,
+    files: [],
+    categories: [],
+    classic: null,
+    profile: null,
+    errors: [],
+  };
+  if (!fetchImpl || !orgId) {
+    data.errors.push('Memory: no organization or fetch available');
+    return data;
+  }
+
+  try {
+    data.settings = await _memoryJson(fetchImpl, `${base}/memory/settings`);
+  } catch (e) {
+    if (e.status !== 404) data.errors.push(`Memory settings: ${e.message}`);
+  }
+
+  try {
+    const body = projectUuid ? { path_prefix: `/projects/${projectUuid}/` } : {};
+    const list = await _memoryJson(fetchImpl, `${base}/melange/list`, { method: 'POST', body: JSON.stringify(body) });
+    const items = Array.isArray(list && list.data) ? list.data.filter(i => i && i.path) : [];
+    data.categories = Array.isArray(list && list.categories) ? list.categories : [];
+    for (let i = 0; i < items.length; i += MEMORY_READ_CONCURRENCY) {
+      const batch = items.slice(i, i + MEMORY_READ_CONCURRENCY);
+      const results = await Promise.all(batch.map(async (item) => {
+        try {
+          const full = await _memoryJson(fetchImpl, `${base}/melange/read`, {
+            method: 'POST',
+            body: JSON.stringify({ path: item.path }),
+          });
+          return { ...item, content: typeof (full && full.content) === 'string' ? full.content : '' };
+        } catch (e) {
+          data.errors.push(`Memory file ${item.path}: ${e.message}`);
+          return { ...item, content: null };
+        }
+      }));
+      data.files.push(...results);
+    }
+  } catch (e) {
+    // 404/405 just means this account has no file based memory
+    if (e.status !== 404 && e.status !== 405) data.errors.push(`Memory files: ${e.message}`);
+  }
+
+  try {
+    const q = projectUuid ? `?project_uuid=${encodeURIComponent(projectUuid)}` : '';
+    data.classic = await _memoryJson(fetchImpl, `${base}/memory${q}`);
+  } catch (e) {
+    if (e.status !== 404) data.errors.push(`Classic memory: ${e.message}`);
+  }
+
+  if (!projectUuid) {
+    try {
+      data.profile = await _memoryJson(fetchImpl, 'https://claude.ai/api/account_profile');
+    } catch (e) {
+      data.errors.push(`Personal preferences: ${e.message}`);
+    }
+  }
+
+  return data;
+}
+
+function _memoryDate(value) {
+  return typeof value === 'string' && value.length >= 10 ? value.slice(0, 10) : '';
+}
+
+// Turn fetchMemoryData() output into files for a "memory" folder.
+// Returns { files: [{ path, content }], fileCount, hasClassic, hasPreferences, isEmpty }.
+function buildMemoryExportFiles(data, options = {}) {
+  data = data || {};
+  const exportedAt = options.exportedAt || new Date().toLocaleString();
+  const out = [];
+  const used = new Set();
+  const add = (path, content) => {
+    let p = path;
+    if (used.has(p)) {
+      const dot = p.lastIndexOf('.');
+      const slash = p.lastIndexOf('/');
+      const hasExt = dot > slash + 1;
+      const stem = hasExt ? p.slice(0, dot) : p;
+      const ext = hasExt ? p.slice(dot) : '';
+      let n = 2;
+      while (used.has(`${stem}_${n}${ext}`)) n++;
+      p = `${stem}_${n}${ext}`;
+    }
+    used.add(p);
+    out.push({ path: p, content });
+    return p;
+  };
+  used.add('README.md');
+
+  // Memory files, with the project prefix dropped for project scoped exports
+  const projectPrefix = data.projectUuid ? `projects/${data.projectUuid}/` : null;
+  const rows = [];
+  for (const f of data.files || []) {
+    let rel = _memorySafePath(f.path);
+    if (!rel) continue;
+    if (projectPrefix && rel.startsWith(projectPrefix)) rel = rel.slice(projectPrefix.length) || 'memory.md';
+    const saved = typeof f.content === 'string' ? add(`files/${rel}`, f.content) : null;
+    rows.push({ file: f, saved, rel });
+  }
+
+  const classicText = data.classic && typeof data.classic.memory === 'string' ? data.classic.memory.trim() : '';
+  let classicSaved = null;
+  if (classicText) {
+    classicSaved = add('classic_memory.md', `# Memory\n\n${classicText}\n`);
+  }
+  const controls = data.classic && Array.isArray(data.classic.controls) ? data.classic.controls : [];
+  let controlsSaved = null;
+  if (controls.length) {
+    controlsSaved = add('classic_memory_controls.json', JSON.stringify(controls, null, 2));
+  }
+
+  const profile = data.profile || {};
+  const prefs = typeof profile.conversation_preferences === 'string' ? profile.conversation_preferences.trim() : '';
+  let prefsSaved = null;
+  if (prefs) {
+    prefsSaved = add('personal_preferences.md', `# Personal preferences\n\nWhat Claude is asked to consider in every response (claude.ai Settings > General).\n\n${prefs}\n`);
+  }
+  const coworkInstr = typeof profile.cowork_global_instructions === 'string' ? profile.cowork_global_instructions.trim() : '';
+  let coworkSaved = null;
+  if (coworkInstr) {
+    coworkSaved = add('cowork_instructions.md', `# Cowork instructions\n\n${coworkInstr}\n`);
+  }
+
+  // README index
+  const lines = [];
+  const isProject = data.scope === 'project';
+  lines.push(isProject ? `# Project memory${options.projectName ? `: ${options.projectName}` : ''}` : '# Claude memory');
+  lines.push('');
+  lines.push(`Exported from claude.ai on ${exportedAt}.`);
+  const mode = data.settings && data.settings.memory_mode;
+  if (mode) {
+    lines.push(`Memory system: \`${mode}\`${mode === 'melange' ? ' (file based memory)' : ''}.`);
+  }
+  lines.push('');
+
+  const savedRows = rows.filter(r => r.saved);
+  if (savedRows.length) {
+    lines.push(`## Memory files (${savedRows.length})`);
+    lines.push('');
+    const cats = (data.categories || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    const catName = new Map(cats.map(c => [c.id, c.display_name || c.id]));
+    const groups = new Map();
+    for (const c of cats) groups.set(c.id, []);
+    for (const r of savedRows) {
+      const key = catName.has(r.file.category_id) ? r.file.category_id : '__other';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    }
+    for (const [key, list] of groups) {
+      if (!list.length) continue;
+      lines.push(`### ${key === '__other' ? 'Other' : catName.get(key)}`);
+      lines.push('');
+      for (const r of list.sort((a, b) => a.saved.localeCompare(b.saved))) {
+        const name = r.file.display_name || r.rel;
+        const desc = typeof r.file.description === 'string' && r.file.description.trim()
+          ? ` - ${r.file.description.trim().replace(/\s+/g, ' ')}`
+          : '';
+        const date = _memoryDate(r.file.updated_at);
+        lines.push(`- [${name}](${encodeURI(r.saved)})${desc}${date ? ` _(updated ${date})_` : ''}`);
+      }
+      lines.push('');
+    }
+  }
+
+  const extras = [];
+  if (classicSaved) extras.push(`- [Memory summary](${classicSaved})${_memoryDate(data.classic.updated_at) ? ` _(updated ${_memoryDate(data.classic.updated_at)})_` : ''}`);
+  if (controlsSaved) extras.push(`- [Memory edits](${controlsSaved})`);
+  if (prefsSaved) extras.push(`- [Personal preferences](${prefsSaved})`);
+  if (coworkSaved) extras.push(`- [Cowork instructions](${coworkSaved})`);
+  if (extras.length) {
+    lines.push('## Other');
+    lines.push('');
+    lines.push(...extras);
+    lines.push('');
+  }
+
+  const isEmpty = savedRows.length === 0 && extras.length === 0;
+  if (isEmpty) {
+    lines.push(isProject ? '_This project has no memory yet._' : '_No memory or personal preferences found for this account._');
+    lines.push('');
+  }
+
+  const errors = (data.errors || []).slice();
+  for (const r of rows) {
+    if (!r.saved && !errors.some(e => e.includes(r.file.path))) errors.push(`Memory file ${r.file.path}: not readable`);
+  }
+  if (errors.length) {
+    lines.push('## Problems');
+    lines.push('');
+    for (const e of errors) lines.push(`- ${e}`);
+    lines.push('');
+  }
+
+  return {
+    files: [{ path: 'README.md', content: lines.join('\n') }, ...out],
+    fileCount: savedRows.length,
+    hasClassic: !!classicSaved,
+    hasPreferences: !!prefsSaved,
+    isEmpty,
+  };
+}
+
+// Write memory files into a JSZip folder. options.data skips the fetch
+// (used when the browse page got the data through the content script).
+async function addMemoryToZipFolder(folder, orgId, options = {}) {
+  const data = options.data || await fetchMemoryData(orgId, options);
+  const built = buildMemoryExportFiles(data, options);
+  for (const f of built.files) folder.file(f.path, f.content);
+  return built;
+}
+
 // Functions are available globally in the browser context
 // In Node (vitest), expose them via module.exports for testing
 if (typeof module !== 'undefined' && module.exports) {
@@ -2212,6 +2472,9 @@ if (typeof module !== 'undefined' && module.exports) {
     buildLibraryArtifactsManifest,
     extractAttachmentFiles,
     collectConversationFiles,
+    fetchMemoryData,
+    buildMemoryExportFiles,
+    addMemoryToZipFolder,
     DEFAULT_MODEL_TIMELINE,
     inferModel,
     formatModelName,
