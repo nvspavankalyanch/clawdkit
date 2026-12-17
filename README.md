@@ -1,130 +1,159 @@
+<div align="center">
+
+<img src="chrome/icon128.png" width="96" height="96" alt="ClawdKit logo" />
+
 # ClawdKit
 
-A browser extension for Chrome and Firefox that allows you to export your Claude.ai conversations and artifacts in various formats with support for bulk exports, artifact extraction, and conversation browsing.
+**Back up everything you've done on Claude.ai, not just your chats.**
+
+Conversations, artifacts, Claude Docs, memory, Claude Code sessions and Cowork projects, exported in one click to Markdown, Obsidian, PDF, JSON or plain text. Plus a live token counter and usage bars right inside Claude.
+
+<a href="https://chromewebstore.google.com/detail/clawdkit-for-claudeai/mjilolfnjibhlfehnhdfggehjhppldph"><img src="https://img.shields.io/badge/Chrome-Add%20to%20Chrome-d97757?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Add to Chrome" /></a>
+<a href="https://addons.mozilla.org/firefox/addon/%7B34bb82f0-c047-4c69-bee3-7109585e3948%7D/"><img src="https://img.shields.io/badge/Firefox-Add%20to%20Firefox-d97757?style=for-the-badge&logo=firefoxbrowser&logoColor=white" alt="Add to Firefox" /></a>
+
+<a href="https://chromewebstore.google.com/detail/clawdkit-for-claudeai/mjilolfnjibhlfehnhdfggehjhppldph"><img src="https://img.shields.io/chrome-web-store/rating/mjilolfnjibhlfehnhdfggehjhppldph?label=rating&color=3C7A57" alt="Chrome Web Store rating" /></a>
+<a href="https://github.com/nvspavankalyanch/clawdkit/releases/latest"><img src="https://img.shields.io/github/v/release/nvspavankalyanch/clawdkit?color=C2603D" alt="Latest release" /></a>
+<a href="LICENSE.md"><img src="https://img.shields.io/github/license/nvspavankalyanch/clawdkit?color=5B544B" alt="MIT license" /></a>
+
+</div>
+
+---
+
+## Why ClawdKit
+
+Most Claude exporters save the chat text and stop there. ClawdKit exports the rest of your Claude account too:
+
+| | What you get |
+|---|---|
+| 💬 **Every conversation** | All chats, all projects, every branch, with extended thinking if you want it |
+| 🧩 **Artifacts and Claude Docs** | Code and documents as real files, Claude Docs as Markdown, DOCX or PDF, and in-chat charts and diagrams |
+| 🧠 **Memory** | Everything Claude remembers about you, plus your personal preferences, as readable Markdown |
+| 👩‍💻 **Claude Code sessions** | Every session from claude.ai, the desktop app and VS Code: prompts, replies and tool calls |
+| 🤝 **Cowork projects** | Project messages, threads, outputs and the agent's work log |
+| 📊 **Live usage on claude.ai** | Token count, cache timer, and session and weekly usage bars with reset countdowns |
+
+Export All runs in the claude.ai tab with a progress panel, so you can close the popup and keep working. Everything stays in your browser.
+
+---
 
 ## Features
 
-- **Export Individual Conversations** - Export any conversation directly from Claude.ai
-- **Bulk Export** - Export all or filtered conversations as a ZIP file
-- **Browse & Search** - View all your conversations in a searchable table
-- **Sort Conversations** - Sort by name, date, project, model, and more
-- **Branch-Aware Export** - Correctly handles conversation branches
-- **Multiple Formats** - JSON (full data), Markdown, or Plain Text
-- **Artifact Export** - Extract artifacts (code, documents, etc.) as separate files
-- **Flexible Export Options** - Choose to include conversations, artifacts inline, or artifacts as separate files
-- **ZIP Archives** - Bulk exports create organized ZIP files with conversations and artifacts
-- **Metadata Options** - Include or exclude timestamps, models, and other metadata
-- **Complete Model Information** - Preserves and displays model information for all conversations
-- **Smart Model Inference** - Automatically infers the correct model for conversations that used the default model at the time
-- **Token Counter** - Approximate token count for the current conversation with a mini progress bar (200k context limit)
-- ⏱ **Cache Timer** - Countdown showing how long the conversation remains cached (cheaper to continue)
-- **Usage Bars** - Session (5-hour) and weekly (7-day) usage with progress bars and reset countdowns
-- **Secure** - All data processing happens in your browser and is never sent anywhere
-- **Light/Dark Mode** - Toggle between color schemes
+### Export
+- **One click or everything at once**: export the open chat, a whole project, or your full account as one organized ZIP
+- **Five formats**: Markdown, Obsidian (YAML frontmatter, custom filename template), PDF, JSON (full data with all branches) and plain text
+- **Artifacts your way**: inline, nested in folders, or flat, as original files, Markdown, text or JSON
+- **Branch-aware**: exports the branch you're looking at, or every branch in JSON
+- **Smart model labels**: shows the model each chat used, and infers it for older chats that used the default
+- **Stop and save**: stop a long Export All and still download what's done
+
+### Browse and organize
+- **Browse page**: every conversation in one searchable, sortable table, filtered by model, project or date
+- **Full-text search**: search inside messages, not just titles
+- **Folders**: color-coded folders, drag and drop to file chats
+- **Bookmarks**: star any message on claude.ai and find it again later
+- **New and updated**: see which chats changed since your last export
+
+### On claude.ai
+- **Token counter and cache timer** next to the conversation title
+- **Usage bars** for your session (5 hour) and weekly limits, with reset countdowns
+- **Continue from here**: copy a conversation up to any reply as Markdown, to pick it up in a new chat
+- **Wide mode**, **keyboard shortcuts**, and an optional **Ctrl+Enter to send**
 
 ---
-### Installation
 
-See [docs/INSTALL.md](docs/INSTALL.md) for installation instructions (browser stores, manual, and from source).
+## Install
 
----
-### Usage
-
-#### Token Counter & Usage Bars (automatic)
-Once installed, the extension automatically displays on claude.ai:
-- **Token count** — Approximate token count and mini progress bar appear next to the conversation header
-- **Cache timer** — Countdown showing how long the conversation remains cached
-- **Usage bars** — Session (5h) and weekly (7d) usage bars appear near the model selector, with reset countdowns
-- Click the usage bars to manually refresh. All data is read from Claude's native API.
-
-#### Export Current Conversation
-1. Navigate to any conversation on claude.ai
-2. Click the extension icon
-3. Choose your export format and metadata preferences
-4. Click "Export Current Conversation"
-
-#### Browse All Conversations
-1. Click the extension icon
-2. Click "Browse All Conversations" (green button)
-3. In the browse page, you can:
- - Search conversations by name
- - Filter by model
- - Sort by date or name
- - Export individual conversations
- - Export all filtered conversations as ZIP
- 
-#### Bulk Export
-1. In the browse page, select your format and filters
-2. Click "Export All"
-3. A progress dialog will show the export status
-4. Once complete, a ZIP file will download containing all conversations
+- **Chrome, Edge, Brave and other Chromium browsers**: [Chrome Web Store](https://chromewebstore.google.com/detail/clawdkit-for-claudeai/mjilolfnjibhlfehnhdfggehjhppldph)
+- **Firefox**: [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/%7B34bb82f0-c047-4c69-bee3-7109585e3948%7D/)
+- **Manual install or from source**: see [docs/INSTALL.md](docs/INSTALL.md)
 
 ---
-### Export Formats
 
-#### JSON
-- Complete data including all branches and metadata
-- Best for data preservation and programmatic use
-- Includes all message versions and conversation branches
+## Usage
 
-#### Markdown
-- Human-readable format with formatting
-- Shows only the current conversation branch
-- Includes optional metadata (timestamps, model info)
-- Great for documentation or sharing
+#### Token counter and usage bars
+They appear on claude.ai automatically. Click the usage bars to refresh them. All numbers come from Claude's own API, and the token count is an estimate.
 
-#### Plain Text
-- Simple format following Claude's prompt style
-- Uses "User:" and "Claude:" prefixes
-- Shows only the current conversation branch
-- Ideal for copying into other LLMs or text editors
+#### Export the current conversation
+1. Open a conversation on claude.ai
+2. Click the ClawdKit icon
+3. Pick a format and options
+4. Click **Export current conversation**
+
+#### Export everything
+1. Click the ClawdKit icon on a claude.ai tab
+2. Click **Export all conversations**
+3. Watch progress in the panel at the bottom right of the page. You can close the popup
+4. A ZIP downloads with your chats, plus memory, Claude Code sessions and Cowork projects (each can be turned off in Options)
+
+#### Browse, search and bulk export
+1. Click the ClawdKit icon, then **Browse conversations**
+2. Search, filter, sort, file chats into folders, or select some
+3. Export one chat, the selection, or everything that matches your filters
 
 ---
-### Troubleshooting
+
+## Export formats
+
+| Format | Best for |
+|---|---|
+| **Markdown** | Reading, sharing, notes apps |
+| **Obsidian** | Obsidian vaults: YAML frontmatter (title, date, model, source, tags) and your own filename template |
+| **PDF** | Printing or archiving a chat exactly as it looks |
+| **JSON** | Complete data with every branch and message version, for scripts and backups |
+| **Plain text** | Pasting into other tools, using `User:` and `Claude:` prefixes |
+
+Markdown, Obsidian, PDF and plain text export the branch you're viewing. JSON keeps all branches.
+
+---
+
+## Troubleshooting
 
 #### "Failed to obtain organization ID"
-- The extension auto-detects your Organization ID — make sure you're logged into Claude.ai and on a claude.ai tab
-- If auto-detection fails, manually set it via the Options page: [docs/INSTALL.md](docs/INSTALL.md#configuration)
-- The format should be: `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`
+- ClawdKit detects your organization automatically. Make sure you're signed in to Claude.ai and have a claude.ai tab open
+- If detection fails, set it on the Options page: [docs/INSTALL.md](docs/INSTALL.md#configuration)
+- The format is `xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx`
 
 #### "Not authenticated" error
-- Make sure you're logged into Claude.ai
-- Try refreshing the Claude.ai page
+- Make sure you're signed in to Claude.ai, then refresh the claude.ai page
 
 #### Export fails for some conversations
-- Some very old conversations might have different data structures
-- Check the browser console for specific error messages
-- The ZIP export includes a summary file listing any failed exports
+- Some very old conversations use different data structures
+- The ZIP includes a summary file listing any chats that failed
+- The browser console shows the specific error
 
 #### Content Security Policy errors
-- Make sure you're using the latest version of the extension
-- Try reloading the extension from chrome://extensions/
+- Update to the latest version, or reload the extension from `chrome://extensions/`
 
-**For browser-specific troubleshooting issues**, see [docs/INSTALL.md](docs/INSTALL.md#Troubleshooting)
-
----
-### Known Limitations
-
-- Rate limiting: The extension processes conversations in small batches to avoid overwhelming the API
-- Using a VPN may return a 403 error when trying to connect to the Claude API
-- Plaintext and markdown formats only export the currently selected branch in conversations with multiple branches
-- Large bulk exports may take several minutes
-- Some special content types (like artifacts) may not export perfectly
-- API does not preserve per-message model data
- - `conversation.model` from the API is the *current* model only — when chats get bounced (deprecation, guardrails kicking to Sonnet 4, etc.) the original model is lost
+**For browser-specific issues**, see [docs/INSTALL.md](docs/INSTALL.md#Troubleshooting)
 
 ---
-### Privacy & Security
 
-- **Local Processing**: All data processing happens in your browser
-- **No External Servers**: The extension doesn't send data anywhere
-- **Your Authentication**: Uses your existing Claude.ai session
-- **Open Source**: You can review all code before installation
+## Known limitations
+
+- Conversations are fetched in small batches to stay within Claude's rate limits, so a large Export All can take a few minutes
+- A VPN can make Claude's API return a 403 error
+- Claude's API only reports a conversation's current model, so if a chat switched models partway, the original model can't be recovered
+- Some newer artifact types are exported as links rather than full content
 
 ---
-### Contributing
 
-Feel free to submit issues or pull requests if you find bugs or have suggestions for improvements!
+## Privacy
+
+- **Runs in your browser**: exports are built on your device and saved straight to your downloads
+- **No servers, no tracking**: ClawdKit doesn't send your data anywhere, and has no analytics or ads
+- **Uses your existing session**: no extra sign-in, no API keys
+- **Open source**: read every line before you install
+
+When you uninstall, a short optional feedback form opens. Read the full [privacy policy](https://nvspavankalyanch.github.io/clawdkit/docs/privacy-policy.html).
+
+---
+
+## Contributing
+
+Bug reports, feature ideas and pull requests are welcome in [Issues](https://github.com/nvspavankalyanch/clawdkit/issues).
+
+If ClawdKit saved you time, a ⭐ on this repo helps other people find it.
 
 ---
 

@@ -9,7 +9,7 @@ For users who want to install manually without the browser stores.
 
 ### Chrome (and Chromium-based browsers)
 
-1. Download the `claude-exporter-chrome-vX.X.X.zip` from the [Releases page](https://github.com/pavan-kalyan-ai/claude-ai-chat-exporter/releases)
+1. Download the `claude-exporter-chrome-vX.X.X.zip` from the [Releases page](https://github.com/nvspavankalyanch/clawdkit/releases)
 2. Extract the zip into a safe folder (this will be the permanent location - don't move or delete it!)
 3. Open Chrome and navigate to `chrome://extensions/`
 4. Enable **Developer mode** (toggle in top right)
@@ -18,7 +18,7 @@ For users who want to install manually without the browser stores.
 
 ### Firefox
 
-1. Download the latest `.xpi` file from the [Releases page](https://github.com/pavan-kalyan-ai/claude-ai-chat-exporter/releases)
+1. Download the latest `.xpi` file from the [Releases page](https://github.com/nvspavankalyanch/clawdkit/releases)
 2. Drag and drop the `.xpi` file into Firefox
 3. Click **Add** when Firefox asks for permission
 4. Done! Proceed to [Configuration](#configuration)
@@ -39,8 +39,8 @@ For developers or those who want to build from source:
 
 1. **Clone or Download the Repository**
    ```bash
-   git clone https://github.com/pavan-kalyan-ai/claude-ai-chat-exporter.git
-   cd claude-exporter
+   git clone https://github.com/nvspavankalyanch/clawdkit.git
+   cd clawdkit
    ```
 
 2. **Open Chrome Extensions Page**
@@ -63,8 +63,8 @@ For developers or those who want to build from source:
 
 1. **Clone or Download the Repository** (if not already done)
    ```bash
-   git clone https://github.com/pavan-kalyan-ai/claude-ai-chat-exporter.git
-   cd claude-exporter
+   git clone https://github.com/nvspavankalyanch/clawdkit.git
+   cd clawdkit
    ```
 
 2. **Load in Firefox**
