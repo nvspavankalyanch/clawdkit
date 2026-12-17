@@ -2442,6 +2442,514 @@ async function addMemoryToZipFolder(folder, orgId, options = {}) {
   return built;
 }
 
+// ---------------------------------------------------------------------------
+// Claude Code sessions and Cowork projects export
+//
+// Neither shows up in chat_conversations. Both live on the claude.ai /v1/code
+// API, which wants the anthropic-version, anthropic-beta and
+// x-organization-uuid headers (it answers 400 without anthropic-version):
+//   GET /v1/code/sessions?limit=100              sessions, paged by next_cursor
+//   GET /v1/code/sessions/<id>/events?limit=200  events, newest first, ?cursor=
+//   GET /v1/code/channels?scope=all              Cowork projects
+//   GET /v1/code/channels/<id>/timeline          project feed, newest first
+//   GET /v1/code/channels/<id>/threads/<root>    one thread, oldest first
+//   GET /v1/code/channels/<id>/artifacts         artifacts made in the project
+// Read only: never POST anything to /v1/code (that starts sessions or sends messages).
+
+const CODE_API_BASE = 'https://claude.ai/v1/code';
+const CODE_API_BETA = 'ccr-byoc-2025-07-29,ccr-triggers-2026-01-30';
+const CODE_FETCH_CONCURRENCY = 3;
+const CODE_MAX_PAGES = 500;
+const CODE_TOOL_TEXT_LIMIT = 4000;
+
+async function _codeJson(fetchImpl, orgId, path) {
+  const res = await fetchImpl(`${CODE_API_BASE}${path}`, {
+    credentials: 'include',
+    headers: {
+      'Accept': 'application/json',
+      'anthropic-version': '2023-06-01',
+      'anthropic-beta': CODE_API_BETA,
+      'x-organization-uuid': orgId,
+    },
+  });
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+// GET a list endpoint and follow next_cursor until it runs out.
+async function _codePaged(fetchImpl, orgId, path, limit = null) {
+  const items = [];
+  const seen = new Set();
+  let cursor = null;
+  for (let page = 0; page < CODE_MAX_PAGES; page++) {
+    const params = [];
+    if (limit) params.push(`limit=${limit}`);
+    if (cursor) params.push(`cursor=${encodeURIComponent(cursor)}`);
+    const url = params.length ? `${path}${path.includes('?') ? '&' : '?'}${params.join('&')}` : path;
+    const body = await _codeJson(fetchImpl, orgId, url);
+    const data = Array.isArray(body && body.data) ? body.data : [];
+    items.push(...data);
+    const next = body && body.next_cursor;
+    if (!next || !data.length || seen.has(String(next))) break;
+    seen.add(String(next));
+    cursor = next;
+  }
+  return items;
+}
+
+async function _codeInBatches(items, fn) {
+  const out = [];
+  for (let i = 0; i < items.length; i += CODE_FETCH_CONCURRENCY) {
+    out.push(...await Promise.all(items.slice(i, i + CODE_FETCH_CONCURRENCY).map(fn)));
+  }
+  return out;
+}
+
+// Fetch every Claude Code session and Cowork project with their messages.
+// options.onProgress(text) gets short status lines. Never throws: problems
+// land in data.errors.
+async function fetchCodeSessionsData(orgId, options = {}) {
+  const pageFetch = (typeof content !== 'undefined' && content && typeof content.fetch === 'function') ? content.fetch.bind(content) : null;
+  const fetchImpl = options.fetchImpl || pageFetch || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+  const progress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
+  const data = { sessions: [], projects: [], errors: [] };
+  if (!fetchImpl || !orgId) {
+    data.errors.push('Sessions: no organization or fetch available');
+    return data;
+  }
+
+  let projects = [];
+  try {
+    const body = await _codeJson(fetchImpl, orgId, '/channels?scope=all');
+    projects = Array.isArray(body && body.data) ? body.data.filter(p => p && p.id) : [];
+  } catch (e) {
+    if (e.status !== 404) data.errors.push(`Cowork projects: ${e.message}`);
+  }
+
+  let sessions = [];
+  try {
+    sessions = await _codePaged(fetchImpl, orgId, '/sessions', 100);
+  } catch (e) {
+    if (e.status !== 404) data.errors.push(`Claude Code sessions: ${e.message}`);
+  }
+  // A project's own agent session is exported with the project, not twice
+  const projectSessionIds = new Set();
+  for (const p of projects) {
+    if (p.channel_session_id) projectSessionIds.add(p.channel_session_id);
+    if (p.overview_session_id) projectSessionIds.add(p.overview_session_id);
+  }
+  const seenSessions = new Set();
+  sessions = sessions.filter(s => {
+    if (!s || !s.id || seenSessions.has(s.id) || projectSessionIds.has(s.id)) return false;
+    seenSessions.add(s.id);
+    return true;
+  });
+
+  let done = 0;
+  data.sessions = await _codeInBatches(sessions, async (session) => {
+    let events = null;
+    try {
+      events = await _codePaged(fetchImpl, orgId, `/sessions/${encodeURIComponent(session.id)}/events`, 200);
+    } catch (e) {
+      data.errors.push(`Session "${session.title || session.id}": ${e.message}`);
+    }
+    done++;
+    progress(`Exporting Claude Code sessions (${done}/${sessions.length})...`);
+    return { session, events };
+  });
+
+  done = 0;
+  data.projects = await _codeInBatches(projects, async (project) => {
+    const id = encodeURIComponent(project.id);
+    const label = project.name || project.id;
+    const entry = { project, timeline: [], threads: {}, artifacts: [], agentEvents: null };
+    try {
+      entry.timeline = await _codePaged(fetchImpl, orgId, `/channels/${id}/timeline`);
+    } catch (e) {
+      data.errors.push(`Cowork project "${label}" messages: ${e.message}`);
+    }
+    for (const msg of entry.timeline) {
+      if (!msg || !msg.id || !(Number(msg.reply_count) > 0)) continue;
+      try {
+        entry.threads[msg.id] = await _codePaged(fetchImpl, orgId, `/channels/${id}/threads/${encodeURIComponent(msg.id)}`);
+      } catch (e) {
+        data.errors.push(`Cowork project "${label}" thread ${msg.id}: ${e.message}`);
+      }
+    }
+    try {
+      const body = await _codeJson(fetchImpl, orgId, `/channels/${id}/artifacts`);
+      entry.artifacts = Array.isArray(body && body.data) ? body.data : [];
+    } catch (e) {
+      if (e.status !== 404) data.errors.push(`Cowork project "${label}" artifacts: ${e.message}`);
+    }
+    const agentSession = project.channel_session_id || project.overview_session_id;
+    if (agentSession) {
+      try {
+        entry.agentEvents = await _codePaged(fetchImpl, orgId, `/sessions/${encodeURIComponent(agentSession)}/events`, 200);
+      } catch (e) {
+        data.errors.push(`Cowork project "${label}" agent log: ${e.message}`);
+      }
+    }
+    done++;
+    progress(`Exporting Cowork projects (${done}/${projects.length})...`);
+    return entry;
+  });
+
+  return data;
+}
+
+function _codeStr(value) {
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
+
+function _codeDateTime(value) {
+  const s = _codeStr(value);
+  return s.length >= 16 ? `${s.slice(0, 10)} ${s.slice(11, 16)} UTC` : s;
+}
+
+function _codeText(value) {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    return value.map(b => {
+      if (!b) return '';
+      if (b.type === 'text') return b.text || '';
+      if (b.type === 'image') return '[image]';
+      return JSON.stringify(b);
+    }).join('\n');
+  }
+  if (value == null) return '';
+  return JSON.stringify(value, null, 2);
+}
+
+function _codeClip(text, limit = CODE_TOOL_TEXT_LIMIT) {
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit)}\n... (${text.length - limit} more characters)`;
+}
+
+// Fence that can't be closed early by backticks inside the text
+function _codeFence(text, lang = '') {
+  const longest = Math.max(2, ...(text.match(/`+/g) || []).map(s => s.length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}${lang}\n${text}\n${fence}`;
+}
+
+function _codeSortEvents(events) {
+  const seen = new Set();
+  const out = [];
+  for (const e of events || []) {
+    if (!e || typeof e !== 'object') continue;
+    if (e.event_id) {
+      if (seen.has(e.event_id)) continue;
+      seen.add(e.event_id);
+    }
+    out.push(e);
+  }
+  return out.sort((a, b) => {
+    const d = (Number(a.sequence_num) || 0) - (Number(b.sequence_num) || 0);
+    return d || String(a.created_at || '').localeCompare(String(b.created_at || ''));
+  });
+}
+
+// Cowork agents answer through tools; show those posts as plain messages
+function _codeProjectPost(block) {
+  const name = String(block.name || '');
+  const text = block.input && _codeStr(block.input.text);
+  if (!text) return null;
+  if (/post_message$/.test(name)) return `**Posted to the project:**\n\n${text}`;
+  if (/message_thread$/.test(name)) return `**Posted to a thread:**\n\n${text}`;
+  return null;
+}
+
+// Turn session events into Markdown lines. Keeps user, assistant and tool
+// traffic; drops control, rate limit and telemetry events.
+function codeEventsToMarkdown(events, options = {}) {
+  const includeThinking = !!options.includeThinking;
+  const toolNames = new Map();
+  const lines = [];
+  let speaker = null;
+  const head = (who) => {
+    if (speaker === who) return;
+    lines.push(`## ${who}`, '');
+    speaker = who;
+  };
+
+  for (const e of _codeSortEvents(events)) {
+    const p = e.payload || {};
+    const type = e.event_type || p.type;
+    const msg = p.message || {};
+    if (type === 'user') {
+      if (p.isMeta || p.isSynthetic) continue;
+      const body = msg.content;
+      if (typeof body === 'string') {
+        const text = body.trim();
+        if (!text) continue;
+        if (/^<wake[\s>]/.test(text)) {
+          head('Project event');
+          lines.push(_codeFence(text), '');
+        } else {
+          head('You');
+          lines.push(text, '');
+        }
+        continue;
+      }
+      for (const b of Array.isArray(body) ? body : []) {
+        if (!b) continue;
+        if (b.type === 'text' && _codeStr(b.text)) {
+          head('You');
+          lines.push(b.text.trim(), '');
+        } else if (b.type === 'image') {
+          head('You');
+          lines.push('_[image]_', '');
+        } else if (b.type === 'tool_result') {
+          head('Claude');
+          const name = toolNames.get(b.tool_use_id) || 'tool';
+          lines.push('<details>', `<summary>${b.is_error ? 'Error from' : 'Result of'} ${name}</summary>`, '', _codeFence(_codeClip(_codeText(b.content))), '', '</details>', '');
+        }
+      }
+    } else if (type === 'assistant') {
+      const blocks = Array.isArray(msg.content) ? msg.content : [];
+      for (const b of blocks) {
+        if (!b) continue;
+        if (b.type === 'text' && _codeStr(b.text)) {
+          head('Claude');
+          lines.push(b.text.trim(), '');
+        } else if (b.type === 'thinking' && includeThinking && _codeStr(b.thinking)) {
+          head('Claude');
+          lines.push('<details>', '<summary>Thinking</summary>', '', b.thinking.trim(), '', '</details>', '');
+        } else if (b.type === 'tool_use') {
+          head('Claude');
+          if (b.id) toolNames.set(b.id, b.name || 'tool');
+          const posted = _codeProjectPost(b);
+          if (posted) {
+            lines.push(posted, '');
+          } else {
+            lines.push(`**Tool:** \`${b.name || 'tool'}\``, '', _codeFence(_codeClip(JSON.stringify(b.input == null ? {} : b.input, null, 2)), 'json'), '');
+          }
+        }
+      }
+    } else if (type === 'result' && p.is_error) {
+      head('Claude');
+      lines.push(`> Turn ended with an error${p.subtype ? ` (${p.subtype})` : ''}.`, '');
+    }
+  }
+  return lines;
+}
+
+function _codeRepos(sources) {
+  const out = [];
+  for (const src of Array.isArray(sources) ? sources : []) {
+    const url = src && _codeStr(src.url);
+    if (!url) continue;
+    const rev = _codeStr(src.revision).replace(/^refs\/heads\//, '');
+    out.push(rev ? `${url} (${rev})` : url);
+  }
+  return out;
+}
+
+function buildCodeSessionMarkdown(entry, options = {}) {
+  const s = (entry && entry.session) || {};
+  const cfg = s.config || {};
+  const lines = [`# ${_codeStr(s.title) || 'Untitled session'}`, ''];
+  if (s.id) lines.push(`- Session: \`${s.id}\``);
+  if (_codeStr(s.created_at)) lines.push(`- Created: ${_codeDateTime(s.created_at)}`);
+  const last = _codeStr(s.last_event_at) || _codeStr(s.updated_at);
+  if (last) lines.push(`- Last activity: ${_codeDateTime(last)}`);
+  if (_codeStr(cfg.origin)) lines.push(`- Started from: ${cfg.origin}`);
+  if (_codeStr(s.environment_kind)) lines.push(`- Environment: ${s.environment_kind}`);
+  if (_codeStr(cfg.model)) lines.push(`- Model: ${cfg.model}`);
+  const repos = _codeRepos(cfg.sources);
+  if (repos.length) lines.push(`- Repository: ${repos.join(', ')}`);
+  if (_codeStr(s.status)) lines.push(`- Status: ${s.status}${_codeStr(s.status_bucket) ? ` (${s.status_bucket})` : ''}`);
+  lines.push('', '---', '');
+  if (!Array.isArray(entry && entry.events)) {
+    lines.push('_The messages of this session could not be downloaded._', '');
+  } else {
+    const body = codeEventsToMarkdown(entry.events, options);
+    if (body.length) lines.push(...body);
+    else lines.push('_No messages in this session._', '');
+  }
+  return lines.join('\n');
+}
+
+function _codeAuthor(msg, project, members) {
+  if (msg.author_agent_id) return 'Claude';
+  const acct = msg.author_account_id;
+  if (acct && project.membership && project.membership.account_id === acct) return 'You';
+  if (acct && members.has(acct)) return members.get(acct);
+  return acct ? 'Member' : 'Unknown';
+}
+
+function _codeProjectMessage(msg, project, members, lines, options = {}) {
+  const when = _codeDateTime(msg.created_at);
+  lines.push(`### ${_codeAuthor(msg, project, members)}${when ? `, ${when}` : ''}`, '');
+  const body = _codeStr(msg.body);
+  if (body) lines.push(body, '');
+  const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
+  if (attachments.length) {
+    lines.push('Attachments:');
+    for (const a of attachments) {
+      const size = Number(a && a.size_bytes);
+      lines.push(`- ${(a && (a.filename || a.file_id)) || 'file'}${size ? ` (${Math.round(size / 1024)} KB)` : ''}`);
+    }
+    lines.push('');
+  }
+  const outputs = Array.isArray(msg.attached_outputs) ? msg.attached_outputs : [];
+  if (outputs.length) {
+    lines.push('Outputs:');
+    for (const o of outputs) {
+      const name = (o && (o.filename || o.path || o.id)) || 'output';
+      lines.push(o && _codeStr(o.href) ? `- [${name}](${o.href})` : `- ${name}`);
+    }
+    lines.push('');
+  }
+  if (options.threadLink) lines.push(options.threadLink, '');
+}
+
+function _codeSafeName(name, fallback) {
+  const s = String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[. ]+$/, '');
+  return s || fallback;
+}
+
+// Turn fetchCodeSessionsData() output into files.
+// Returns { files: [{ path, content }], sessionCount, projectCount, isEmpty }.
+// Paths are relative to the export root: _claude_code_sessions/ and _cowork_projects/.
+function buildCodeSessionsExportFiles(data, options = {}) {
+  data = data || {};
+  const exportedAt = options.exportedAt || new Date().toLocaleString();
+  const files = [];
+  const used = new Set();
+  const unique = (dir, base, ext) => {
+    let name = `${base}${ext}`;
+    let n = 2;
+    while (used.has(`${dir}/${name}`.toLowerCase())) name = `${base}_${n++}${ext}`;
+    used.add(`${dir}/${name}`.toLowerCase());
+    return `${dir}/${name}`;
+  };
+
+  // Claude Code sessions, newest first in the index
+  const sessions = (data.sessions || []).filter(e => e && e.session)
+    .sort((a, b) => String(b.session.created_at || '').localeCompare(String(a.session.created_at || '')));
+  const sessionRows = [];
+  for (const entry of sessions) {
+    const s = entry.session;
+    const date = _memoryDate(s.created_at);
+    const base = _codeSafeName(`${date ? `${date} ` : ''}${s.title || s.id}`, 'session');
+    const path = unique('_claude_code_sessions', base, '.md');
+    files.push({ path, content: buildCodeSessionMarkdown(entry, options) });
+    sessionRows.push({ s, rel: path.slice('_claude_code_sessions/'.length) });
+  }
+  if (sessionRows.length) {
+    const idx = ['# Claude Code sessions', '', `Exported from claude.ai on ${exportedAt}.`, '', `${sessionRows.length} session${sessionRows.length === 1 ? '' : 's'}, newest first.`, ''];
+    for (const { s, rel } of sessionRows) {
+      const bits = [_memoryDate(s.created_at), _codeStr(s.config && s.config.origin), _codeStr(s.environment_kind)].filter(Boolean);
+      idx.push(`- [${_codeStr(s.title) || s.id}](${encodeURI(rel)})${bits.length ? ` _(${bits.join(', ')})_` : ''}`);
+    }
+    idx.push('');
+    files.unshift({ path: '_claude_code_sessions/README.md', content: idx.join('\n') });
+  }
+
+  // Cowork projects: one folder each
+  const projects = (data.projects || []).filter(e => e && e.project);
+  const projectRows = [];
+  for (const entry of projects) {
+    const p = entry.project;
+    const dir = unique('_cowork_projects', _codeSafeName(p.name || p.id, 'project'), '');
+    const members = new Map();
+    for (const m of [...(Array.isArray(p.members) ? p.members : []), ...(Array.isArray(p.guests) ? p.guests : [])]) {
+      const acct = m && (m.account_id || m.id);
+      const name = m && (_codeStr(m.display_name) || _codeStr(m.full_name) || _codeStr(m.name));
+      if (acct && name) members.set(acct, name);
+    }
+
+    const lines = [`# ${_codeStr(p.name) || 'Untitled project'}`, ''];
+    if (_codeStr(p.topic)) lines.push(p.topic.trim(), '');
+    if (_codeStr(p.created_at)) lines.push(`- Created: ${_codeDateTime(p.created_at)}`);
+    if (_codeStr(p.last_activity_at)) lines.push(`- Last activity: ${_codeDateTime(p.last_activity_at)}`);
+    if (_codeStr(p.visibility)) lines.push(`- Visibility: ${p.visibility}`);
+    if (typeof p.memory_enabled === 'boolean') lines.push(`- Project memory: ${p.memory_enabled ? 'on' : 'off'}`);
+    if (p.archived_at) lines.push(`- Archived: ${_codeDateTime(p.archived_at)}`);
+    lines.push('');
+
+    const timeline = (entry.timeline || []).filter(Boolean)
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+    let threadCount = 0;
+    lines.push('## Messages', '');
+    if (!timeline.length) lines.push('_No messages._', '');
+    for (const msg of timeline) {
+      const thread = entry.threads && entry.threads[msg.id];
+      let threadLink = '';
+      if (Array.isArray(thread) && thread.length) {
+        threadCount++;
+        const tpath = `threads/${_codeSafeName(msg.id, `thread_${threadCount}`)}.md`;
+        const tlines = [`# Thread in ${_codeStr(p.name) || 'project'}`, ''];
+        const sorted = thread.filter(Boolean).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+        for (const t of sorted) _codeProjectMessage(t, p, members, tlines);
+        files.push({ path: `${dir}/${tpath}`, content: tlines.join('\n') });
+        const replies = Math.max(0, sorted.length - 1);
+        threadLink = `_Thread with ${replies} ${replies === 1 ? 'reply' : 'replies'}: [open](${tpath})_`;
+      }
+      _codeProjectMessage(msg, p, members, lines, { threadLink });
+    }
+
+    const artifacts = (entry.artifacts || []).filter(Boolean);
+    if (artifacts.length) {
+      lines.push('## Artifacts', '');
+      for (const a of artifacts) {
+        const title = _codeStr(a.title) || a.slug || 'artifact';
+        const date = _memoryDate(a.updated_at);
+        lines.push(`${_codeStr(a.url) ? `- [${title}](${a.url})` : `- ${title}`}${date ? ` _(updated ${date})_` : ''}`);
+      }
+      lines.push('');
+    }
+
+    const agentBody = Array.isArray(entry.agentEvents) ? codeEventsToMarkdown(entry.agentEvents, options) : [];
+    if (agentBody.length) {
+      files.push({
+        path: `${dir}/agent_log.md`,
+        content: [`# Agent log: ${_codeStr(p.name) || 'project'}`, '', 'What the project agent saw and did behind the messages: wake ups, tool calls and results.', '', '---', '', ...agentBody].join('\n'),
+      });
+      lines.push('Agent work log: [agent_log.md](agent_log.md)', '');
+    }
+
+    files.push({ path: `${dir}/README.md`, content: lines.join('\n') });
+    projectRows.push({ p, rel: dir.slice('_cowork_projects/'.length), count: timeline.length });
+  }
+  if (projectRows.length) {
+    const idx = ['# Cowork projects', '', `Exported from claude.ai on ${exportedAt}.`, ''];
+    for (const { p, rel, count } of projectRows) {
+      idx.push(`- [${_codeStr(p.name) || p.id}](${encodeURI(rel)}/README.md) _(${count} message${count === 1 ? '' : 's'})_`);
+    }
+    idx.push('');
+    files.push({ path: '_cowork_projects/README.md', content: idx.join('\n') });
+  }
+
+  const errors = data.errors || [];
+  if (errors.length) {
+    const target = sessionRows.length || !projectRows.length ? '_claude_code_sessions/_problems.md' : '_cowork_projects/_problems.md';
+    files.push({ path: target, content: ['# Problems during export', '', ...errors.map(e => `- ${e}`), ''].join('\n') });
+  }
+
+  return {
+    files,
+    sessionCount: sessionRows.length,
+    projectCount: projectRows.length,
+    isEmpty: sessionRows.length === 0 && projectRows.length === 0,
+  };
+}
+
+// Write sessions and Cowork projects into the root of a JSZip archive.
+// options.data skips the fetch (the browse page gets built files instead).
+async function addCodeSessionsToZip(zip, orgId, options = {}) {
+  const data = options.data || await fetchCodeSessionsData(orgId, options);
+  const built = buildCodeSessionsExportFiles(data, options);
+  for (const f of built.files) zip.file(f.path, f.content);
+  return built;
+}
+
 // Functions are available globally in the browser context
 // In Node (vitest), expose them via module.exports for testing
 if (typeof module !== 'undefined' && module.exports) {
@@ -2475,6 +2983,11 @@ if (typeof module !== 'undefined' && module.exports) {
     fetchMemoryData,
     buildMemoryExportFiles,
     addMemoryToZipFolder,
+    fetchCodeSessionsData,
+    codeEventsToMarkdown,
+    buildCodeSessionMarkdown,
+    buildCodeSessionsExportFiles,
+    addCodeSessionsToZip,
     DEFAULT_MODEL_TIMELINE,
     inferModel,
     formatModelName,

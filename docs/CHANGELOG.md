@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.8.0] - 2026-12-17
+
+### Features
+- **Claude Code sessions export** - Export All now adds a `_claude_code_sessions` folder with every Claude Code session on your account (from claude.ai, the desktop app and VS Code). Each session is one Markdown file with its repository, model and dates at the top, then your prompts, Claude's replies, and each tool call with its result folded away. These sessions aren't in the chat list, so they were missing from exports until now
+- **Cowork projects export** - Export All also adds a `_cowork_projects` folder with one folder per project: the project's messages with attachments and outputs, each thread in its own file, links to the artifacts made there, and the agent's work log
+- **Include Claude Code sessions and Cowork projects option** - a new toggle in Options (on by default). Everything is only read, using your existing claude.ai session with no new permissions
+
 ## [1.7.0] - 2026-12-16
 
 ### Features

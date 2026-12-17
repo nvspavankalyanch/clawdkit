@@ -237,6 +237,20 @@ if (includeMemoryToggleEl) {
   });
 }
 
+// Claude Code sessions and Cowork projects (Export All)
+const includeCodeSessionsToggleEl = document.getElementById('includeCodeSessionsToggle');
+if (includeCodeSessionsToggleEl) {
+  chrome.storage.local.get(['includeCodeSessions'], (result) => {
+    includeCodeSessionsToggleEl.checked = result.includeCodeSessions !== false;
+  });
+  includeCodeSessionsToggleEl.addEventListener('change', (e) => {
+    chrome.storage.local.set({ includeCodeSessions: e.target.checked }, () => {
+      showStatus('exportSettingsStatus', 'Saved.', 'success');
+      setTimeout(() => hideStatus('exportSettingsStatus'), 2000);
+    });
+  });
+}
+
 // Model display preference (browse view's Model column)
 function loadModelDisplayPref() {
   chrome.storage.local.get(['modelDisplay'], (result) => {

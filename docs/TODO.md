@@ -6,15 +6,13 @@
 
 ### High Priority 🟠
 
-- **Export Claude Code sessions and Cowork projects (found 2026-12-17, not exported today)**
-  - These are NOT in `chat_conversations`, so Export All misses them completely. Test account: 23 sessions, 4 Cowork projects
-  - All on `https://claude.ai/v1/code/...` (same-origin, session cookies) and need the headers `anthropic-version: 2023-06-01`, `anthropic-beta: ccr-byoc-2025-07-29,ccr-triggers-2026-01-30`, `x-organization-uuid: <org>`; without `anthropic-version` it returns 400
-  - **Sessions:** `GET /v1/code/sessions?limit=100` (`next_cursor` paging). Fields: `title`, `status` (active/archived), `environment_kind` (anthropic_cloud, bridge, none), `config.origin` (web_claude_ai, desktop_app, claude_code_vscode), `config.sources` (git repo), `config.model`, `tags`
-  - **Cowork projects ("channels"):** `GET /v1/code/channels?scope=all` (`scope` is required: `joined` or `all`). Fields: `name`, `topic`, `channel_session_id`, `overview_session_id`, `thread_count`, `members`, `guests`, `memory_enabled`, `visibility`. The sidebar "Projects" link now goes to `/cowork/projects`
-  - **Transcripts:** `GET /v1/code/sessions/<id>/events?limit=200` (`next_cursor` paging). Events with `event_type` user / assistant / system / result carry Messages API style `payload.message.content` blocks (text, tool_use, tool_result); skip `control_request` / `control_response` / `rate_limit_event`
-  - **Channel memory:** `GET /v1/code/memory/channel/<id>` returned 404 "code memory agent not found" on the test account, so the success shape is unknown
-  - **Scheduled tasks:** `GET /api/organizations/<org>/cowork/scheduled_tasks` (name, schedule, `persistent_session_id`, `chat_project_id`)
-  - Never call: `POST /cowork/sessions` (creates a session), anything under `/terminal`, `/client/presence`, `/heartbeat_check`
+- **Sessions and Cowork export: what v1.8.0 still leaves out**
+  - **Cowork project memory:** `GET /v1/code/memory/channel/<id>` returned 404 "code memory agent not found" on the test account (no project has memory on), so the success shape is unknown. Add it once an account has some
+  - **Scheduled tasks:** `GET /api/organizations/<org>/cowork/scheduled_tasks` (name, schedule, `persistent_session_id`, `chat_project_id`). Could go in `_cowork_projects/_scheduled_tasks.md`
+  - **Uploaded files in Cowork projects** are listed by name and size only (`attachments[].file_id`); the file download endpoint isn't known yet
+  - **Not tried with real paging:** the test account has 23 sessions (one page) and 32 or fewer timeline messages per project, so `cursor` paging on `/v1/code/sessions` and `/channels/<id>/timeline` is untested against the live API (events paging with `cursor` is verified)
+  - Popup and browse export panels have no toggle yet; it's Options only ("Include Claude Code sessions and Cowork projects")
+  - Never call: `POST /cowork/sessions` (creates a session), any POST under `/v1/code`, anything under `/terminal`, `/client/presence`, `/heartbeat_check`
 
 - **Library artifacts: export remaining content types (steps 4–6; Steps 0 & 3 DONE 2026-12-06)**
   - v1.5.1 fixed structured detection (`Artifact` `structured_content` + `mcp__Claude_Docs__*`, core `type_slug` map, dual short-ID/UUID deduping, skipping `type.url` false positives) and v1.6.0 shipped Step 3 (**Claude Docs** content export via `artifact-fetch.js`, same-origin `claude.ai`, zero new host permissions, Markdown/DOCX/PDF format choice + toggle in popup/browse/options)
@@ -75,7 +73,7 @@
 
 - **Claude Duet (checked 2026-12-17, nothing to export yet)**
   - The `/duet` page can't be opened by browser automation, so it was traced through claude.ai's JS instead. The only Duet specific code is routes (`/duet`, `/duet-invite/<code>`, `/claude-duet-waitlist`), analytics events and a "Claude Duet" chat title. No Duet API endpoint exists
-  - The test account has no Duet data: no `is_multiplayer` chats and no channels with members or guests. Its messaging UI ("message from a teammate / team lead / another session") is shared with Cowork projects, so Duet data most likely shows up as channels or sessions (see the High Priority item). Recheck once an account actually uses Duet
+  - The test account has no Duet data: no `is_multiplayer` chats and no channels with members or guests. Its messaging UI ("message from a teammate / team lead / another session") is shared with Cowork projects, so Duet data most likely shows up as channels or sessions (see the High Priority item). Recheck once an account actually uses Duet (Rechecked 2026-12-17 after Duet access was granted: the extension still can't open `/duet`, there is still no Duet API, and the only Duet item is a normal chat already covered by the chat export. Cowork projects are exported since v1.8.0, so Duet data that lands there is covered too)
 
 - **Personal preferences and memory in the popup UI**
   - Memory export (v1.7.0) is controlled only from Options; consider a toggle in the popup and browse export panels like "Fetch library artifacts"
@@ -184,6 +182,13 @@
 (none currently open)
 
 ## Completed ✅
+
+- **Claude Code sessions and Cowork projects export** (v1.8.0)
+  - Export All (popup) and full Browse exports add `_claude_code_sessions/` (one Markdown file per session plus a README index) and `_cowork_projects/` (one folder per project: messages, threads, artifact links, agent log)
+  - All reads are GETs on `claude.ai/v1/code` with `anthropic-version: 2023-06-01`, `anthropic-beta: ccr-byoc-2025-07-29,ccr-triggers-2026-01-30`, `x-organization-uuid`. Sessions `GET /sessions?limit=100`, events `GET /sessions/<id>/events?limit=200` (newest first, `cursor=<next_cursor>`, sorted by `sequence_num`), projects `GET /channels?scope=all`, feed `GET /channels/<id>/timeline`, threads `GET /channels/<id>/threads/<root id>`, artifacts `GET /channels/<id>/artifacts`
+  - Cowork agents reply through `mcp__hearthbot__post_message` / `message_thread` tool calls and wake on `<wake ...>` user turns; the agent log shows those as posts and project events. Project agent sessions are left out of the session list so nothing is exported twice
+  - Duet rechecked 2026-12-17 with Duet access: still no Duet API, and the only Duet item on the account is a normal chat ("Claude Duet channels guide") that the chat export already covers
+  - "Include Claude Code sessions and Cowork projects" toggle in Options (on by default); tests in `tests/code-sessions-export.test.js`
 
 - **Memory export** (v1.7.0)
   - Export All (popup) and full Browse exports add a `_memory/` folder; project exports add `context/memory/` and link it from `CLAUDE.md`

@@ -521,10 +521,23 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
         // Load Obsidian filename template (only used when format === 'obsidian')
         // and the memory export preference (on unless turned off in Options)
-        const storageData = await new Promise(resolve => chrome.storage.local.get(['obsidianFilenameTemplate', 'includeMemory'], resolve));
+        const storageData = await new Promise(resolve => chrome.storage.local.get(['obsidianFilenameTemplate', 'includeMemory', 'includeCodeSessions'], resolve));
         const obsidianTemplate = request.format === 'obsidian' ? (storageData.obsidianFilenameTemplate || '') : '';
         // Artifacts-only exports stay artifacts-only
         const includeMemory = storageData.includeMemory !== false && request.includeChats !== false;
+        const includeCodeSessions = storageData.includeCodeSessions !== false && request.includeChats !== false;
+
+        // Claude Code sessions and Cowork projects are not in the chat list,
+        // so they go in their own _claude_code_sessions/ and _cowork_projects/ folders
+        const addCodeSessions = async (zip) => {
+          if (!includeCodeSessions || typeof addCodeSessionsToZip !== 'function') return null;
+          try {
+            return await addCodeSessionsToZip(zip, request.orgId, { includeThinking: request.includeThinking });
+          } catch (err) {
+            console.error('Session export failed:', err);
+            return null;
+          }
+        };
 
         // Account memory and personal preferences go in a top-level _memory/ folder
         const addMemory = async (zip) => {
@@ -646,6 +659,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           }
 
           await addMemory(zip);
+          await addCodeSessions(zip);
 
           // Generate and download ZIP
           const exportedIds = conversations.map(c => c.uuid).filter(id => !failedUuids.has(id));
@@ -734,6 +748,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           }
 
           await addMemory(zip);
+          await addCodeSessions(zip);
 
           // Generate and download ZIP
           const exportedIds2 = conversations.map(c => c.uuid).filter(id => !failedUuids2.has(id));
@@ -802,6 +817,18 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
   if (request.action === 'fetchMemory') {
     fetchMemoryData(request.orgId, { projectUuid: request.projectUuid || null })
       .then(data => sendResponse({ success: true, data }))
+      .catch(error => sendResponse({ success: false, error: error.message }));
+    return true;
+  }
+
+  // Handle fetchCodeSessions request from browse page. The files are built here
+  // so the reply stays small (raw events carry a lot of telemetry).
+  if (request.action === 'fetchCodeSessions') {
+    fetchCodeSessionsData(request.orgId)
+      .then(data => {
+        const built = buildCodeSessionsExportFiles(data, { includeThinking: request.includeThinking });
+        sendResponse({ success: true, built });
+      })
       .catch(error => sendResponse({ success: false, error: error.message }));
     return true;
   }

@@ -1651,6 +1651,22 @@ async function addBrowseMemory(folder, opts = {}) {
   }
 }
 
+// Fetch Claude Code sessions and Cowork projects through the content script and
+// write them at the ZIP root. Respects the includeCodeSessions option. Never throws.
+async function addBrowseCodeSessions(zip, opts = {}) {
+  const enabled = await new Promise(resolve => chrome.storage.local.get(['includeCodeSessions'], r => resolve(r.includeCodeSessions !== false)));
+  if (!enabled) return null;
+  try {
+    const res = await sendMessageToClaudeTab('fetchCodeSessions', { orgId, includeThinking: !!opts.includeThinking });
+    const built = res.built || { files: [] };
+    for (const f of built.files || []) zip.file(f.path, f.content);
+    return built;
+  } catch (e) {
+    console.error('Session export failed:', e);
+    return null;
+  }
+}
+
 function buildClaudeMd(project, chats, knowledgeEntries, manifestFilename, artifactEntries, memory = null) {
   const lines = [];
   lines.push(`# Project Context: ${project.name || 'Untitled'}`);
@@ -2227,6 +2243,8 @@ async function exportAllFiltered() {
     if (isFullExport) {
       progressText.textContent = 'Exporting memory...';
       await addBrowseMemory(zip.folder('_memory'));
+      progressText.textContent = 'Exporting Claude Code sessions and Cowork projects...';
+      await addBrowseCodeSessions(zip, { includeThinking });
     }
 
     // Generate and download the ZIP file
