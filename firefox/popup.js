@@ -307,3 +307,50 @@ document.getElementById('exportCurrent').addEventListener('click', async () => {
       button.disabled = false;
     }
   });
+
+// Rate / star card. Rules live in shouldShowFeedbackPrompt (utils.js): only for
+// people who have used ClawdKit for a while, never during or right after a
+// failed export, and it stops for good once they answer.
+(function setupFeedbackCard() {
+  if (typeof shouldShowFeedbackPrompt !== 'function') return;
+  const card = document.getElementById('feedbackCard');
+  if (!card) return;
+  const isFirefox = chrome.runtime.getURL('').startsWith('moz-extension://');
+  const keys = [FEEDBACK_STATE_KEY, 'installedAt', 'exportTimestamps', EXPORT_ALL_STATE_KEY];
+
+  const save = (action) => new Promise(resolve => {
+    chrome.storage.local.get([FEEDBACK_STATE_KEY], (r) => {
+      const next = nextFeedbackState(r[FEEDBACK_STATE_KEY], action);
+      chrome.storage.local.set({ [FEEDBACK_STATE_KEY]: next }, resolve);
+    });
+  });
+
+  const answer = (action, url) => {
+    card.hidden = true;
+    save(action);
+    if (url) chrome.tabs.create({ url });
+  };
+
+  document.getElementById('feedbackRate').addEventListener('click', () => answer('rate', feedbackStoreUrl(chrome.runtime.id, isFirefox)));
+  document.getElementById('feedbackStar').addEventListener('click', () => answer('star', GITHUB_REPO_URL));
+  document.getElementById('feedbackLater').addEventListener('click', () => answer('later'));
+  document.getElementById('feedbackNever').addEventListener('click', () => answer('never'));
+
+  // Never compete with a running export for attention
+  chrome.storage.onChanged.addListener((changes, area) => {
+    const ex = area === 'local' && changes[EXPORT_ALL_STATE_KEY] && changes[EXPORT_ALL_STATE_KEY].newValue;
+    if (ex && ex.status === 'running') card.hidden = true;
+  });
+
+  chrome.storage.local.get(keys, (r) => {
+    const show = shouldShowFeedbackPrompt({
+      feedback: r[FEEDBACK_STATE_KEY],
+      installedAt: r.installedAt,
+      exportedCount: Object.keys(r.exportTimestamps || {}).length,
+      exportAllState: r[EXPORT_ALL_STATE_KEY],
+    });
+    if (!show) return;
+    card.hidden = false;
+    save('view');
+  });
+})();

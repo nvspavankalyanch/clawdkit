@@ -251,6 +251,25 @@ if (includeCodeSessionsToggleEl) {
   });
 }
 
+// "Like ClawdKit?" links: point the rate link at this browser's store listing.
+// Using either link also counts as an answer, so the popup card won't ask again.
+const rateExtensionLinkEl = document.getElementById('rateExtensionLink');
+if (rateExtensionLinkEl && typeof feedbackStoreUrl === 'function') {
+  const isFirefox = chrome.runtime.getURL('').startsWith('moz-extension://');
+  rateExtensionLinkEl.href = feedbackStoreUrl(chrome.runtime.id, isFirefox);
+  if (isFirefox) rateExtensionLinkEl.textContent = 'rate it on Firefox Add-ons';
+  else rateExtensionLinkEl.textContent = 'rate it on the Chrome Web Store';
+}
+for (const [id, action] of [['rateExtensionLink', 'rate'], ['starGithubLink', 'star']]) {
+  const el = document.getElementById(id);
+  if (!el || typeof nextFeedbackState !== 'function') continue;
+  el.addEventListener('click', () => {
+    chrome.storage.local.get([FEEDBACK_STATE_KEY], (r) => {
+      chrome.storage.local.set({ [FEEDBACK_STATE_KEY]: nextFeedbackState(r[FEEDBACK_STATE_KEY], action) });
+    });
+  });
+}
+
 // Model display preference (browse view's Model column)
 function loadModelDisplayPref() {
   chrome.storage.local.get(['modelDisplay'], (result) => {

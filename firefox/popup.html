@@ -176,6 +176,43 @@
     .btn-text:hover { color: var(--accent-deep); }
     .btn-text:disabled { opacity: .5; cursor: not-allowed; }
 
+    /* Rate / star card (shown rarely, see shouldShowFeedbackPrompt in utils.js) */
+    #feedbackCard {
+      margin: 0 24px 12px;
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 11px;
+      background: var(--surface);
+      font-size: 12px;
+      line-height: 1.45;
+      color: var(--ink-2);
+    }
+    #feedbackCard[hidden] { display: none; }
+    #feedbackCard .fb-text { margin: 0 0 8px; }
+    #feedbackCard .fb-text strong { color: var(--ink); font-weight: 600; }
+    #feedbackCard .fb-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+    #feedbackCard .fb-btn {
+      font: 600 12px var(--ui);
+      padding: 5px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--line-2);
+      background: var(--surface);
+      color: var(--ink);
+      cursor: pointer;
+    }
+    #feedbackCard .fb-btn:hover { background: var(--surface-2); }
+    #feedbackCard .fb-btn.fb-primary { background: var(--accent-soft); border-color: transparent; color: var(--accent-deep); }
+    #feedbackCard .fb-link {
+      font: 500 12px var(--ui);
+      background: none;
+      border: none;
+      padding: 5px 4px;
+      color: var(--ink-2);
+      cursor: pointer;
+    }
+    #feedbackCard .fb-link:hover { color: var(--accent-deep); }
+    #feedbackCard .fb-never { margin-left: auto; }
+
     /* Status */
     #status {
       margin: 0 24px;
@@ -318,6 +355,16 @@
     </div>
 
     <div id="status"></div>
+
+    <div id="feedbackCard" hidden>
+      <p class="fb-text"><strong>Enjoying ClawdKit?</strong> A quick rating or a GitHub star helps other people find it.</p>
+      <div class="fb-actions">
+        <button type="button" class="fb-btn fb-primary" id="feedbackRate">Rate it</button>
+        <button type="button" class="fb-btn" id="feedbackStar">Star on GitHub</button>
+        <button type="button" class="fb-link" id="feedbackLater">Not now</button>
+        <button type="button" class="fb-link fb-never" id="feedbackNever">Don't ask again</button>
+      </div>
+    </div>
 
     <div class="foot">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">

@@ -183,6 +183,8 @@
 
 ## Completed ✅
 
+- **Rate and GitHub star prompt** (v1.8.2): popup card with usage gates, snooze and never-ask, plus permanent links in Options
+
 - **Export All progress outside the popup** (v1.8.1)
   - Export All already ran in the claude.ai tab, so closing the popup didn't stop it, but all feedback lived in the popup's response callback
   - content.js `createExportAllRun` shows an on-page panel (Stop and save, beforeunload warning) and sends `exportAllProgress` to background.js, which stores `exportAllState`, sets the toolbar badge, and marks the run stopped when its tab is closed or reloaded

@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.8.2] - 2026-12-17
+
+### Features
+- **Rate or star ClawdKit** - a small card in the popup asks for a store rating or a GitHub star, but only after a few days of use and at least five exported chats, never on claude.ai pages and never while an export runs or right after one failed. "Not now" waits 30 days, "Don't ask again" or rating ends it for good, and it backs off on its own if ignored. Options also has permanent rate and star links
+
 ## [1.8.1] - 2026-12-17
 
 ### Fixes

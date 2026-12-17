@@ -2999,6 +2999,74 @@ function describeExportAllState(state, now = Date.now()) {
   return { running: false, type: 'error', text: `Export All failed at ${when}: ${state.error || state.message || 'unknown error'}` };
 }
 
+// ---------------------------------------------------------------------------
+// Rating and GitHub star prompt
+//
+// A small card in the popup, never on claude.ai pages. It only shows to people
+// who clearly use the extension (installed a few days ago, several chats
+// exported), never while an export runs or right after one failed. Rating or
+// starring ends it for good, "Not now" waits 30 days, "Don't ask again" ends it.
+// If the card is simply ignored on 3 different days it backs off for 30 days,
+// and after 3 back-offs it stops asking. State lives in chrome.storage.local.
+
+const FEEDBACK_STATE_KEY = 'feedbackPrompt';
+const FEEDBACK_MIN_DAYS = 3;
+const FEEDBACK_MIN_EXPORTS = 5;
+const FEEDBACK_SNOOZE_DAYS = 30;
+const FEEDBACK_MAX_SNOOZES = 3;
+const FEEDBACK_VIEW_DAYS = 3;
+const GITHUB_REPO_URL = 'https://github.com/nvspavankalyanch/clawdkit';
+const _FEEDBACK_DAY_MS = 24 * 60 * 60 * 1000;
+
+// ctx: { feedback, installedAt, exportedCount, exportAllState }
+function shouldShowFeedbackPrompt(ctx = {}, now = Date.now()) {
+  const fb = (ctx && ctx.feedback) || {};
+  if (fb.done || fb.neverAsk) return false;
+  if ((Number(fb.snoozeCount) || 0) >= FEEDBACK_MAX_SNOOZES) return false;
+  const snoozeUntil = Date.parse(fb.snoozeUntil || '');
+  if (snoozeUntil && snoozeUntil > now) return false;
+  const installed = Date.parse((ctx && ctx.installedAt) || '');
+  if (!installed || now - installed < FEEDBACK_MIN_DAYS * _FEEDBACK_DAY_MS) return false;
+  if ((Number(ctx.exportedCount) || 0) < FEEDBACK_MIN_EXPORTS) return false;
+  const ex = ctx.exportAllState;
+  if (ex && ex.status === 'running') return false;
+  if (ex && (ex.status === 'error' || ex.status === 'stopped') && !ex.seen) return false;
+  return true;
+}
+
+// action: 'view' (card was shown), 'rate', 'star', 'later', 'never'
+function nextFeedbackState(fb, action, now = Date.now()) {
+  const s = { ...(fb || {}) };
+  const iso = new Date(now).toISOString();
+  if (action === 'rate' || action === 'star') {
+    s.done = true;
+    s[action === 'rate' ? 'ratedAt' : 'starredAt'] = iso;
+  } else if (action === 'never') {
+    s.neverAsk = true;
+  } else if (action === 'later') {
+    s.snoozeCount = (Number(s.snoozeCount) || 0) + 1;
+    s.snoozeUntil = new Date(now + FEEDBACK_SNOOZE_DAYS * _FEEDBACK_DAY_MS).toISOString();
+    s.viewDays = 0;
+    delete s.lastViewAt;
+  } else if (action === 'view') {
+    const last = Date.parse(s.lastViewAt || '');
+    if (!last || now - last >= 20 * 60 * 60 * 1000) {
+      s.viewDays = (Number(s.viewDays) || 0) + 1;
+      s.lastViewAt = iso;
+    }
+    // Shown on enough days without an answer: take the hint and back off
+    if (s.viewDays >= FEEDBACK_VIEW_DAYS) return nextFeedbackState(s, 'later', now);
+  }
+  return s;
+}
+
+// Review page of this extension's store listing. runtimeId is chrome.runtime.id:
+// the Chrome Web Store item ID, or the add-on GUID on Firefox (AMO accepts it).
+function feedbackStoreUrl(runtimeId, isFirefox) {
+  if (isFirefox) return `https://addons.mozilla.org/firefox/addon/${encodeURIComponent(runtimeId || '')}/reviews/`;
+  return `https://chromewebstore.google.com/detail/${encodeURIComponent(runtimeId || '')}/reviews`;
+}
+
 // Functions are available globally in the browser context
 // In Node (vitest), expose them via module.exports for testing
 if (typeof module !== 'undefined' && module.exports) {
@@ -3040,6 +3108,11 @@ if (typeof module !== 'undefined' && module.exports) {
     EXPORT_ALL_STATE_KEY,
     exportAllPercent,
     describeExportAllState,
+    FEEDBACK_STATE_KEY,
+    GITHUB_REPO_URL,
+    shouldShowFeedbackPrompt,
+    nextFeedbackState,
+    feedbackStoreUrl,
     DEFAULT_MODEL_TIMELINE,
     inferModel,
     formatModelName,

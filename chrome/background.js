@@ -112,3 +112,11 @@ chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
     stopExportForTab(tabId, 'The claude.ai tab running it was reloaded or left, so nothing was downloaded. Start it again and keep that tab open until the ZIP downloads.');
   }
 });
+
+// Remember when ClawdKit was first installed. The rate and star card in the
+// popup waits a few days (for existing users the clock starts at this update).
+chrome.runtime.onInstalled.addListener(() => {
+  chrome.storage.local.get(['installedAt'], (r) => {
+    if (!r.installedAt) chrome.storage.local.set({ installedAt: new Date().toISOString() });
+  });
+});
