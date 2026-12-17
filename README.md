@@ -8,10 +8,10 @@
 
 Conversations, artifacts, Claude Docs, memory, Claude Code sessions and Cowork projects, exported in one click to Markdown, Obsidian, PDF, JSON or plain text. Plus a live token counter and usage bars right inside Claude.
 
-<a href="https://chromewebstore.google.com/detail/clawdkit-for-claudeai/mjilolfnjibhlfehnhdfggehjhppldph"><img src="https://img.shields.io/badge/Chrome-Add%20to%20Chrome-d97757?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Add to Chrome" /></a>
+<a href="https://chromewebstore.google.com/detail/mjilolfnjibhlfehnhdfggehjhppldph?utm_source=item-share-cb"><img src="https://img.shields.io/badge/Chrome-Add%20to%20Chrome-d97757?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Add to Chrome" /></a>
 <a href="https://addons.mozilla.org/firefox/addon/%7B34bb82f0-c047-4c69-bee3-7109585e3948%7D/"><img src="https://img.shields.io/badge/Firefox-Add%20to%20Firefox-d97757?style=for-the-badge&logo=firefoxbrowser&logoColor=white" alt="Add to Firefox" /></a>
 
-<a href="https://chromewebstore.google.com/detail/clawdkit-for-claudeai/mjilolfnjibhlfehnhdfggehjhppldph"><img src="https://img.shields.io/chrome-web-store/rating/mjilolfnjibhlfehnhdfggehjhppldph?label=rating&color=3C7A57" alt="Chrome Web Store rating" /></a>
+<a href="https://chromewebstore.google.com/detail/mjilolfnjibhlfehnhdfggehjhppldph?utm_source=item-share-cb"><img src="https://img.shields.io/chrome-web-store/rating/mjilolfnjibhlfehnhdfggehjhppldph?label=rating&color=3C7A57" alt="Chrome Web Store rating" /></a>
 <a href="https://github.com/nvspavankalyanch/clawdkit/releases/latest"><img src="https://img.shields.io/github/v/release/nvspavankalyanch/clawdkit?color=C2603D" alt="Latest release" /></a>
 <a href="LICENSE.md"><img src="https://img.shields.io/github/license/nvspavankalyanch/clawdkit?color=5B544B" alt="MIT license" /></a>
 
@@ -63,7 +63,7 @@ Export All runs in the claude.ai tab with a progress panel, so you can close the
 
 ## Install
 
-- **Chrome, Edge, Brave and other Chromium browsers**: [Chrome Web Store](https://chromewebstore.google.com/detail/clawdkit-for-claudeai/mjilolfnjibhlfehnhdfggehjhppldph)
+- **Chrome, Edge, Brave and other Chromium browsers**: [Chrome Web Store](https://chromewebstore.google.com/detail/mjilolfnjibhlfehnhdfggehjhppldph?utm_source=item-share-cb)
 - **Firefox**: [Firefox Add-ons](https://addons.mozilla.org/firefox/addon/%7B34bb82f0-c047-4c69-bee3-7109585e3948%7D/)
 - **Manual install or from source**: see [docs/INSTALL.md](docs/INSTALL.md)
 
