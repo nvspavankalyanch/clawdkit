@@ -5,6 +5,8 @@
 ### Features
 - **Uninstall feedback form** - removing ClawdKit now opens a short, optional form on the ClawdKit website asking why, so problems can be fixed. It only knows the ClawdKit version and browser, never anything from your Claude account, and answers are kept private. The privacy policy explains it
 
+_Published_ (Chrome Web Store and Firefox Add-ons, submitted 2026-12-17)
+
 ## [1.8.2] - 2026-12-17
 
 ### Features
