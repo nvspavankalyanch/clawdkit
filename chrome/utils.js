@@ -54,6 +54,7 @@ function convertToMarkdown(data, includeMetadata, conversationId = null, include
 
   // Get only the current branch messages
   const branchMessages = getCurrentBranch(data);
+  const libraryRefsByMessage = _artifactRefsByMessage(data, includeArtifacts);
 
   for (const message of branchMessages) {
     const sender = message.sender === 'human' ? '## User' : '## Claude';
@@ -141,6 +142,11 @@ function convertToMarkdown(data, includeMetadata, conversationId = null, include
         markdown += `${artifact.content}\n\n`;
       }
     }
+
+    // Library artifacts linked from this message
+    for (const ref of libraryRefsByMessage.get(message.uuid) || []) {
+      markdown += _artifactLinkMarkdown(ref);
+    }
   }
 
   return markdown;
@@ -161,6 +167,7 @@ function convertToText(data, includeMetadata, includeArtifacts = true, includeTh
 
   // Get only the current branch messages
   const branchMessages = getCurrentBranch(data);
+  const libraryRefsByMessage = _artifactRefsByMessage(data, includeArtifacts);
 
   branchMessages.forEach((message) => {
     // Extract artifacts from the entire message (handles both old and new formats)
@@ -214,6 +221,11 @@ function convertToText(data, includeMetadata, includeArtifacts = true, includeTh
         text += `${artifact.content}\n`;
         text += `[End ${label}]\n`;
       }
+    }
+
+    // Library artifacts linked from this message
+    for (const ref of libraryRefsByMessage.get(message.uuid) || []) {
+      text += _artifactLinkText(ref);
     }
 
     // Add pasted content if present
@@ -560,6 +572,7 @@ function convertToHTML(data, conversationId, options) {
   const link = conversationId ? `https://claude.ai/chat/${conversationId}` : '';
 
   const branch = getCurrentBranch(data);
+  const libraryRefsByMessage = _artifactRefsByMessage(data, includeArtifacts);
   let messagesHtml = '';
 
   for (const message of branch) {
@@ -603,6 +616,10 @@ function convertToHTML(data, conversationId, options) {
           continue;
         }
         contentHtml += `<div class="artifact"><div class="artifact-hd">📦 ${_htmlEsc(art.title)}<span class="artifact-lang"> · ${_htmlEsc(art.language || art.type || '')}</span></div><pre><code>${_htmlEsc(art.content)}</code></pre></div>`;
+      }
+      // Library artifacts linked from this message
+      for (const ref of libraryRefsByMessage.get(message.uuid) || []) {
+        contentHtml += _artifactLinkHtml(ref);
       }
     }
 
@@ -1124,11 +1141,556 @@ function extractArtifactFiles(data, artifactFormat = 'original') {
     }
   }
 
+  // Library artifacts (linked, not embedded): list them in one manifest so
+  // the export never drops them silently, and so callers count the chat as
+  // having artifacts.
+  const libraryRefs = collectArtifactRefs(data);
+  if (libraryRefs.length > 0) {
+    let filename = '_library_artifacts.md';
+    let counter = 1;
+    while (usedFilenames.has(filename)) {
+      filename = `_library_artifacts_${counter}.md`;
+      counter++;
+    }
+    usedFilenames.add(filename);
+    artifactFiles.push({
+      filename,
+      content: buildLibraryArtifactsManifest(libraryRefs, data)
+    });
+  }
+
   return artifactFiles;
 }
+
+// ============================================================================
+// Library artifact references (claude.ai/artifacts, since Sep 2026)
+// ============================================================================
+// New chat artifacts (Docs, Slides, Design, Sheets, Data, Whiteboards, Motion)
+// are saved to the user's artifacts library; the conversation JSON only links
+// to them. These helpers find those links so exports can list them instead of
+// silently dropping them. Fetching their content is not implemented yet.
+
+// claude.ai/artifact/<id> or claude.ai/code/artifact/<id>, optionally with a
+// title prefix ("my-doc-<id>"). The id is 22 alphanumerics or a UUID. The
+// lookahead rejects partial matches of longer ids. Requiring "claude.ai/"
+// right after the scheme rules out lookalike hosts such as claude.ai.example.com.
+const ARTIFACT_LINK_RE = /https:\/\/claude\.ai\/(code\/)?artifact\/(?:[^\/\s"'`()<>\[\]\\|]*-)?([A-Za-z0-9]{22}|[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12})(?![A-Za-z0-9-])/;
+
+// Tool calls whose output the legacy extractor already exports in full.
+const _LEGACY_ARTIFACT_TOOLS = new Set(['artifacts', 'create_file', 'visualize:show_widget']);
+
+const ARTIFACT_KIND_LABELS = {
+  docs: 'Docs', slides: 'Slides', design: 'Design', sheets: 'Sheets', data: 'Data',
+  whiteboard: 'Whiteboard', motion: 'Motion', page: 'Page', unknown: 'Unknown',
+};
+
+// Core library artifact type UUIDs from /api/frame/types (live-verified Dec 2026).
+// These identify artifact *types* (e.g. Artifact tool_result's structured_content.type.url),
+// never user artifacts themselves.
+const ARTIFACT_TYPE_SLUGS = {
+  'c8f0b311-af6a-4d22-a07b-61eb818fc35d': 'docs',
+  '3e9dc3d6-8a10-4143-ac0b-5af4f2b03a61': 'slides',
+  'c8d96734-5e32-4d19-8f44-7bfb7f01b7e0': 'sheets',
+  'bcd2878f-a88d-4094-a616-8e39d8a5fd8a': 'design',
+  '23336be2-ea67-47fa-abc1-ead8c645a326': 'design', // Design System
+  'd72b990a-8f8a-4a2f-bfb6-004a47b7428a': 'design', // Migrated Design
+  '7dfcf06e-b15d-4b48-aeaf-1d6edfc6d7a0': 'data',
+  'b4ef24ed-f310-48cd-8ab3-011fe096f376': 'whiteboard',
+};
+
+const _UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const _UUID_ANYWHERE_RE = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/i;
+
+function _normalizeUuid(val) {
+  if (typeof val !== 'string') return null;
+  const trimmed = val.trim();
+  return _UUID_RE.test(trimmed) ? trimmed.toLowerCase() : null;
+}
+
+function _extractUuidFromUrl(url) {
+  if (typeof url !== 'string') return null;
+  const m = url.match(_UUID_ANYWHERE_RE);
+  return m ? m[0].toLowerCase() : null;
+}
+
+function _extractShortIdFromUrl(url) {
+  if (typeof url !== 'string') return null;
+  const m = url.match(ARTIFACT_LINK_RE);
+  if (!m) return null;
+  return m[2].length === 22 ? m[2] : null;
+}
+
+function _isViewerArtifactUrl(url) {
+  return typeof url === 'string' && /^https:\/\/claude\.ai\/artifact\//.test(url);
+}
+
+// Extract the first balanced JSON object from the start of a string
+// (mcp__Claude_Docs__batch tool_result text starts with JSON followed by prose).
+function _parseLeadingJsonObject(text) {
+  if (typeof text !== 'string') return null;
+  const start = text.indexOf('{');
+  if (start === -1 || start > 4) return null;
+  let depth = 0;
+  let inString = false;
+  let escaped = false;
+  for (let i = start; i < text.length; i++) {
+    const ch = text[i];
+    if (inString) {
+      if (escaped) {
+        escaped = false;
+      } else if (ch === '\\') {
+        escaped = true;
+      } else if (ch === '"') {
+        inString = false;
+      }
+      continue;
+    }
+    if (ch === '"') {
+      inString = true;
+    } else if (ch === '{') {
+      depth++;
+    } else if (ch === '}') {
+      depth--;
+      if (depth === 0) {
+        try { return JSON.parse(text.slice(start, i + 1)); } catch (e) { return null; }
+      }
+    }
+  }
+  return null;
+}
+
+// Fallback keyword hints when no exact type_slug is available.
+const _ARTIFACT_KIND_HINTS = [
+  ['whiteboard', /\bwhiteboards?\b/],
+  ['slides', /\b(slides?|decks?|presentations?)\b/],
+  ['sheets', /\b(sheets?|spreadsheets?)\b/],
+  ['design', /\bdesigns?\b/],
+  ['motion', /\b(motion|videos?)\b/],
+  ['data', /\b(data|dashboards?)\b/],
+  ['docs', /\b(docs?|documents?)\b/],
+];
+
+// Classify an artifact link from exact type_slug / type.url first, then type-like
+// hint fields, falling back to 'page' for untyped /code/artifact/ links.
+function classifyArtifactKind(url, hints) {
+  if (hints && typeof hints === 'object') {
+    const rawTypeSlug =
+      _normalizeUuid(hints.type_slug) ||
+      _normalizeUuid(hints.typeSlug) ||
+      (hints.type && typeof hints.type === 'object' ? _extractUuidFromUrl(hints.type.url) : null);
+    if (rawTypeSlug && ARTIFACT_TYPE_SLUGS[rawTypeSlug]) {
+      return ARTIFACT_TYPE_SLUGS[rawTypeSlug];
+    }
+    for (const field of ['type_title', 'typeTitle', 'type', 'artifact_type', 'kind', 'template', 'template_type', 'integration_name']) {
+      const value = hints[field];
+      if (typeof value !== 'string') continue;
+      const normalized = value.toLowerCase().replace(/[^a-z]+/g, ' ');
+      for (const [kind, re] of _ARTIFACT_KIND_HINTS) {
+        if (re.test(normalized)) return kind;
+      }
+    }
+  }
+  if (/^https:\/\/claude\.ai\/code\/artifact\//.test(url || '')) return 'page';
+  return 'unknown';
+}
+
+// Title used when nothing better is known: the link's title prefix
+// ("q3-launch-plan-<id>" → "q3 launch plan") or "Artifact <first 8 of id>".
+// A better title found later replaces it.
+function _artifactFallbackTitle(id, url) {
+  const marker = 'artifact/';
+  const at = (url || '').indexOf(marker);
+  if (at !== -1 && id) {
+    const prefix = url.slice(at + marker.length, url.length - id.length)
+      .replace(/-+$/, '').replace(/-+/g, ' ').trim();
+    if (prefix) {
+      try { return decodeURIComponent(prefix); } catch (e) { return prefix; }
+    }
+  }
+  return `Artifact ${(id || '').slice(0, 8)}`;
+}
+
+function _isArtifactFallbackTitle(ref) {
+  if (!ref || !ref.title) return true;
+  const candidates = [ref.id, ref.slug, ref.shortId].filter(Boolean);
+  for (const key of candidates) {
+    if (ref.title === `Artifact ${key.slice(0, 8)}`) return true;
+    if (ref.url && ref.title === _artifactFallbackTitle(key, ref.url)) return true;
+  }
+  return false;
+}
+
+// Normalize a regex match of ARTIFACT_LINK_RE to { id, url, isCode, slug, shortId }.
+function _artifactLinkFromMatch(match) {
+  const rawId = match[2];
+  const isShort = rawId.length === 22;
+  const id = isShort ? rawId : rawId.toLowerCase();
+  return {
+    id,
+    url: match[0],
+    isCode: !!match[1],
+    slug: isShort ? null : id,
+    shortId: isShort ? id : null,
+  };
+}
+
+// Map artifact id → title from Markdown links like [Title](https://claude.ai/artifact/…).
+function _artifactTitlesFromText(text) {
+  const titles = new Map();
+  const mdLink = /\[([^\]\n]{1,300})\]\((https:\/\/claude\.ai\/[^)\s]+)\)/g;
+  let m;
+  while ((m = mdLink.exec(text)) !== null) {
+    const link = m[2].match(ARTIFACT_LINK_RE);
+    if (!link) continue;
+    const title = m[1].replace(/\s+/g, ' ').trim();
+    if (!title || /^https?:\/\//i.test(title)) continue;
+    const { id } = _artifactLinkFromMatch(link);
+    if (!titles.has(id)) titles.set(id, title);
+  }
+  return titles;
+}
+
+function _kindRank(kind) {
+  if (!kind || kind === 'unknown') return 0;
+  if (kind === 'page') return 1;
+  return 2;
+}
+
+// Registry that deduplicates artifact refs across both UUID (slug) and 22-char
+// viewer ID (shortId), merging two previously separate entries if a later block
+// reveals they belong to the same artifact.
+function _createArtifactRefRegistry() {
+  const refs = [];
+  const byKey = new Map();
+
+  const keysOf = r => [r.slug, r.shortId, r.id].filter(Boolean);
+
+  const registerKeys = ref => {
+    for (const k of keysOf(ref)) byKey.set(k, ref);
+  };
+
+  const mergeInto = (target, incoming) => {
+    if (incoming.slug && !target.slug) {
+      target.slug = incoming.slug;
+      target.id = incoming.slug;
+    }
+    if (incoming.shortId && !target.shortId) {
+      target.shortId = incoming.shortId;
+    }
+    if (!target.url && incoming.url) {
+      target.url = incoming.url;
+    } else if (incoming.url && _isViewerArtifactUrl(incoming.url) && !_isViewerArtifactUrl(target.url)) {
+      target.url = incoming.url;
+    }
+    if (incoming.typeSlug && !target.typeSlug) target.typeSlug = incoming.typeSlug;
+    if (incoming.fileId && !target.fileId) target.fileId = incoming.fileId;
+    if (incoming.version && !target.version) target.version = incoming.version;
+    if (_kindRank(incoming.kind) > _kindRank(target.kind)) target.kind = incoming.kind;
+
+    const targetIsGeneric = !target.title || _isArtifactFallbackTitle(target);
+    const incomingIsGeneric = !incoming.title || _isArtifactFallbackTitle(incoming);
+    if (targetIsGeneric && !incomingIsGeneric) {
+      target.title = incoming.title;
+    } else if (target.title && /^Artifact [A-Za-z0-9-]{8}$/.test(target.title) && incoming.title && !/^Artifact [A-Za-z0-9-]{8}$/.test(incoming.title)) {
+      target.title = incoming.title;
+    }
+
+    registerKeys(target);
+  };
+
+  const upsert = candidate => {
+    if (!candidate) return;
+    const slug = _normalizeUuid(candidate.slug) || (_normalizeUuid(candidate.id) || null);
+    const shortId = candidate.shortId || (typeof candidate.id === 'string' && candidate.id.length === 22 ? candidate.id : null);
+    const id = slug || shortId || candidate.id;
+    if (!id) return;
+    // Never register an Anthropic core type_slug UUID as a user artifact.
+    if (slug && ARTIFACT_TYPE_SLUGS[slug]) return;
+
+    const url = candidate.url || (shortId ? `https://claude.ai/artifact/${shortId}` : `https://claude.ai/code/artifact/${id}`);
+    const normalized = {
+      id,
+      url,
+      slug: slug || null,
+      shortId: shortId || null,
+      typeSlug: _normalizeUuid(candidate.typeSlug) || null,
+      fileId: typeof candidate.fileId === 'string' && candidate.fileId.trim() ? candidate.fileId.trim() : null,
+      version: typeof candidate.version === 'string' && candidate.version.trim() ? candidate.version.trim() : null,
+      title: (typeof candidate.title === 'string' && candidate.title.trim()) ? candidate.title.trim() : _artifactFallbackTitle(shortId || id, url),
+      kind: candidate.kind || 'unknown',
+      source: candidate.source || 'unknown',
+      messageUuid: candidate.messageUuid,
+    };
+
+    const matches = [];
+    for (const k of keysOf(normalized)) {
+      const hit = byKey.get(k);
+      if (hit && !matches.includes(hit)) matches.push(hit);
+    }
+
+    if (matches.length === 0) {
+      refs.push(normalized);
+      registerKeys(normalized);
+      return;
+    }
+
+    // Keep the earliest-appearing ref as canonical; fold any secondary alias into it.
+    matches.sort((a, b) => refs.indexOf(a) - refs.indexOf(b));
+    const primary = matches[0];
+    for (let i = 1; i < matches.length; i++) {
+      const dup = matches[i];
+      mergeInto(primary, dup);
+      const idx = refs.indexOf(dup);
+      if (idx !== -1) refs.splice(idx, 1);
+      for (const k of keysOf(dup)) byKey.set(k, primary);
+    }
+    mergeInto(primary, normalized);
+  };
+
+  return { refs, upsert };
+}
+
+// Find library artifact links in one message. Returns refs shaped
+// { id, url, slug, shortId, typeSlug, fileId, version, title, kind, source, messageUuid }.
+// Human messages are skipped (a pasted link is not output of this chat), as are
+// thinking blocks and anything the legacy extractor already exports.
+function extractArtifactRefsFromMessage(message) {
+  if (!message || message.sender === 'human') return [];
+
+  const registry = _createArtifactRefRegistry();
+
+  const scan = (str, source, hints) => {
+    if (!str) return;
+    const titles = _artifactTitlesFromText(str);
+    const re = new RegExp(ARTIFACT_LINK_RE.source, 'g');
+    let m;
+    while ((m = re.exec(str)) !== null) {
+      const { id, url, slug, shortId } = _artifactLinkFromMatch(m);
+      if (slug && ARTIFACT_TYPE_SLUGS[slug]) continue;
+      const hintTitle = hints && typeof hints.title === 'string' && hints.title.trim() ? hints.title.trim() : null;
+      const title = titles.get(id) || hintTitle || _artifactFallbackTitle(id, url);
+      const kind = classifyArtifactKind(url, hints);
+      registry.upsert({ id, url, slug, shortId, title, kind, source, messageUuid: message.uuid });
+    }
+  };
+
+  const stripLegacy = text => String(text).replace(/<antArtifact[^>]*>[\s\S]*?<\/antArtifact>/g, '');
+
+  if (Array.isArray(message.content)) {
+    const toolUsesById = new Map();
+    for (const block of message.content) {
+      if (block && block.type === 'tool_use' && block.id) {
+        toolUsesById.set(block.id, block);
+      }
+    }
+
+    for (const block of message.content) {
+      if (!block || typeof block !== 'object') continue;
+      if (block.type === 'thinking' || block.type === 'redacted_thinking') continue;
+      if (block.type === 'tool_use' && _LEGACY_ARTIFACT_TOOLS.has(block.name)) continue;
+
+      if (block.type === 'text') {
+        scan(stripLegacy(block.text || ''), 'text', null);
+        continue;
+      }
+
+      if (block.type === 'tool_use') {
+        const input = block.input && typeof block.input === 'object' ? block.input : null;
+        const isClaudeDocs = /^mcp__Claude_Docs__/i.test(block.name || '') || block.integration_name === 'Claude Docs';
+        if (isClaudeDocs && input && input.container && typeof input.container === 'object') {
+          const slug = _normalizeUuid(input.container.id);
+          if (slug && !ARTIFACT_TYPE_SLUGS[slug]) {
+            const title = input.container.create && typeof input.container.create.name === 'string'
+              ? input.container.create.name
+              : null;
+            registry.upsert({
+              id: slug,
+              slug,
+              url: `https://claude.ai/code/artifact/${slug}`,
+              title,
+              kind: 'docs',
+              source: 'tool_use',
+              messageUuid: message.uuid,
+            });
+          }
+        }
+        let serialized;
+        try { serialized = JSON.stringify(block); } catch (e) { continue; }
+        const hints = input ? { ...input, ...(block.integration_name ? { integration_name: block.integration_name } : {}) } : null;
+        scan(serialized, 'tool_use', hints);
+        continue;
+      }
+
+      if (block.type === 'tool_result') {
+        const pairedToolUse = block.tool_use_id ? toolUsesById.get(block.tool_use_id) : null;
+        if (pairedToolUse && _LEGACY_ARTIFACT_TOOLS.has(pairedToolUse.name)) continue;
+
+        let handledStructured = false;
+
+        // 1. Artifact tool_result carries structured_content with exact artifact_id, title, and type.url.
+        const sc = block.structured_content;
+        if (sc && typeof sc === 'object') {
+          const slug = _normalizeUuid(sc.artifact_id);
+          if (slug && !ARTIFACT_TYPE_SLUGS[slug]) {
+            const typeSlug = sc.type && typeof sc.type === 'object' ? _extractUuidFromUrl(sc.type.url) : null;
+            const pairedUrl = pairedToolUse && pairedToolUse.input && typeof pairedToolUse.input.url === 'string'
+              ? pairedToolUse.input.url
+              : null;
+            const shortId = _extractShortIdFromUrl(pairedUrl) || _extractShortIdFromUrl(sc.url);
+            const url = (shortId && _isViewerArtifactUrl(pairedUrl) ? pairedUrl : null)
+              || (typeof sc.url === 'string' && ARTIFACT_LINK_RE.test(sc.url) ? sc.url : null)
+              || `https://claude.ai/code/artifact/${slug}`;
+            const kind = classifyArtifactKind(url, sc);
+            registry.upsert({
+              id: slug,
+              slug,
+              shortId,
+              typeSlug,
+              url,
+              title: typeof sc.title === 'string' ? sc.title : null,
+              kind,
+              source: 'tool_result',
+              messageUuid: message.uuid,
+            });
+            handledStructured = true;
+          }
+        }
+
+        // 2. mcp__Claude_Docs__* tool_result starts with JSON containing frame.slug, frame.url, and lids.f (tab fileId).
+        const firstText = Array.isArray(block.content)
+          ? (block.content.find(c => c && c.type === 'text' && typeof c.text === 'string')?.text || '')
+          : (typeof block.content === 'string' ? block.content : '');
+        const parsed = _parseLeadingJsonObject(firstText);
+        if (parsed && typeof parsed === 'object') {
+          const slug = _normalizeUuid(parsed.frame && parsed.frame.slug)
+            || _normalizeUuid(parsed.created && parsed.created.minted)
+            || _normalizeUuid(pairedToolUse && pairedToolUse.input && pairedToolUse.input.container && pairedToolUse.input.container.id);
+          const viewerUrl = (parsed.frame && (parsed.frame.url || parsed.frame.artifactUrl)) || null;
+          const shortId = _extractShortIdFromUrl(viewerUrl);
+          if ((slug && !ARTIFACT_TYPE_SLUGS[slug]) || shortId) {
+            const isClaudeDocs = /^mcp__Claude_Docs__/i.test(block.name || '')
+              || block.integration_name === 'Claude Docs'
+              || (pairedToolUse && (/^mcp__Claude_Docs__/i.test(pairedToolUse.name || '') || pairedToolUse.integration_name === 'Claude Docs'));
+            const fileId = (parsed.lids && typeof parsed.lids.f === 'string' && parsed.lids.f)
+              || (Array.isArray(parsed.acks) && parsed.acks[0] && typeof parsed.acks[0].minted === 'string' ? parsed.acks[0].minted : null);
+            const title = (pairedToolUse && pairedToolUse.input && pairedToolUse.input.container && pairedToolUse.input.container.create && typeof pairedToolUse.input.container.create.name === 'string')
+              ? pairedToolUse.input.container.create.name
+              : null;
+            const url = (viewerUrl && ARTIFACT_LINK_RE.test(viewerUrl) ? viewerUrl : null)
+              || (shortId ? `https://claude.ai/artifact/${shortId}` : `https://claude.ai/code/artifact/${slug}`);
+            registry.upsert({
+              id: slug || shortId,
+              slug,
+              shortId,
+              fileId,
+              url,
+              title,
+              kind: isClaudeDocs ? 'docs' : classifyArtifactKind(url, block),
+              source: 'tool_result',
+              messageUuid: message.uuid,
+            });
+            handledStructured = true;
+          }
+        }
+
+        if (!handledStructured) {
+          let serialized;
+          try { serialized = JSON.stringify(block); } catch (e) { continue; }
+          scan(serialized, 'tool_result', null);
+        }
+        continue;
+      }
+
+      let serialized;
+      try { serialized = JSON.stringify(block); } catch (e) { continue; }
+      scan(serialized, block.type || 'unknown', null);
+    }
+  }
+  if (typeof message.text === 'string') {
+    scan(stripLegacy(message.text), 'text', null);
+  }
+
+  return registry.refs;
+}
+
+// All library artifact references on the conversation's current branch,
+// one per artifact (unifying UUID and 22-char viewer ID), in order of first appearance.
+function collectArtifactRefs(data) {
+  const registry = _createArtifactRefRegistry();
+  for (const message of getCurrentBranch(data)) {
+    for (const ref of extractArtifactRefsFromMessage(message)) {
+      registry.upsert(ref);
+    }
+  }
+  return registry.refs;
+}
+
+// Group refs by the message they first appeared in, for the renderers.
+function _artifactRefsByMessage(data, includeArtifacts) {
+  const byMessage = new Map();
+  if (!includeArtifacts) return byMessage;
+  for (const ref of collectArtifactRefs(data)) {
+    if (!byMessage.has(ref.messageUuid)) byMessage.set(ref.messageUuid, []);
+    byMessage.get(ref.messageUuid).push(ref);
+  }
+  return byMessage;
+}
+
+const LIBRARY_ARTIFACT_LINK_ONLY = 'Link only: content export not supported yet';
+
+// Markdown file listing a conversation's library artifacts. Written into the
+// artifacts folder of ZIP exports as _library_artifacts.md.
+function buildLibraryArtifactsManifest(refs, data) {
+  const cell = s => String(s == null ? '' : s)
+    .replace(/\\/g, '\\\\')
+    .replace(/\|/g, '\\|')
+    .replace(/[\r\n]+/g, ' ')
+    .trim();
+  const lines = ['# Library artifacts', ''];
+  if (data && data.name) lines.push(`**Conversation:** ${cell(data.name)}  `);
+  if (data && data.uuid) lines.push(`**Chat link:** https://claude.ai/chat/${data.uuid}  `);
+  if (lines.length > 2) lines.push('');
+  lines.push(
+    `This conversation links to ${refs.length} artifact${refs.length === 1 ? '' : 's'} saved in your Claude artifacts library (https://claude.ai/artifacts). ` +
+    'Their content lives in the library, not in the conversation, so this export lists them by link. ' +
+    'Open a link while signed in to claude.ai to view or export the artifact.'
+  );
+  lines.push('');
+  lines.push('| Title | Type | Link | Status |');
+  lines.push('| --- | --- | --- | --- |');
+  for (const ref of refs) {
+    const type = ARTIFACT_KIND_LABELS[ref.kind] || ARTIFACT_KIND_LABELS.unknown;
+    lines.push(`| ${cell(ref.title)} | ${type} | <${ref.url}> | ${cell(ref.status || LIBRARY_ARTIFACT_LINK_ONLY)} |`);
+  }
+  lines.push('');
+  return lines.join('\n');
+}
+
+function _artifactKindSuffix(ref) {
+  return ref.kind && ref.kind !== 'unknown' ? ` (${ARTIFACT_KIND_LABELS[ref.kind] || ref.kind})` : '';
+}
+
+// One-line link renderings, used where the artifact appeared in the chat.
+function _artifactLinkMarkdown(ref) {
+  const title = ref.title.replace(/([\[\]\\])/g, '\\$1');
+  return `> 🔗 **Artifact${_artifactKindSuffix(ref)}:** [${title}](${ref.url}) _(library artifact, link only)_\n\n`;
+}
+
+function _artifactLinkText(ref) {
+  return `\n[Artifact link: ${ref.title}${_artifactKindSuffix(ref)} ${ref.url}]\n`;
+}
+
+function _artifactLinkHtml(ref) {
+  const label = ARTIFACT_KIND_LABELS[ref.kind] || ARTIFACT_KIND_LABELS.unknown;
+  // Inline style (not _PDF_CSS) so chats without library artifacts keep byte-identical HTML.
+  return `<div class="artifact artifact-link"><div class="artifact-hd" style="border-bottom:0">🔗 <a href="${_htmlEsc(ref.url)}" target="_blank" rel="noopener">${_htmlEsc(ref.title)}</a><span class="artifact-lang"> · ${_htmlEsc(label)} · library artifact, link only</span></div></div>`;
+}
+
 // ----- Model utilities -----
 
 // Default model timeline for null models — each entry is when that model became the default
+// on claude.ai (the free/Pro web product). API defaults may differ.
+// Source: https://platform.claude.com/docs/en/models/overview
 const DEFAULT_MODEL_TIMELINE = [
   { date: new Date('2024-01-01'), model: 'claude-3-sonnet-20240229' },
   { date: new Date('2024-06-20'), model: 'claude-3-5-sonnet-20240620' },
@@ -1136,7 +1698,17 @@ const DEFAULT_MODEL_TIMELINE = [
   { date: new Date('2025-02-24'), model: 'claude-3-7-sonnet-20250219' },
   { date: new Date('2025-05-22'), model: 'claude-sonnet-4-20250514' },
   { date: new Date('2025-09-29'), model: 'claude-sonnet-4-5-20250929' },
-  { date: new Date('2026-02-17'), model: 'claude-sonnet-4-6' }
+  { date: new Date('2026-02-17'), model: 'claude-sonnet-4-6' },
+  // 5.x generation — context window expanded to 1M tokens
+  { date: new Date('2026-04-01'), model: 'claude-opus-5' },
+  { date: new Date('2026-05-15'), model: 'claude-sonnet-5' },
+  { date: new Date('2026-07-01'), model: 'claude-fable-5' },
+  { date: new Date('2026-08-01'), model: 'claude-opus-5-5' },
+  { date: new Date('2026-09-01'), model: 'claude-sonnet-5-5' },
+  { date: new Date('2026-09-15'), model: 'claude-haiku-5-5' },
+  { date: new Date('2026-10-01'), model: 'claude-fable-5-1' },
+  // Mythos 5.2 (Nov 9, 2026) is restricted access, never a claude.ai default
+  { date: new Date('2026-11-09'), model: 'claude-fable-5-2' },
 ];
 
 // Returns conversation.model if set; otherwise infers from created_at via the timeline
@@ -1155,18 +1727,18 @@ function inferModel(conversation) {
 
 // Format a model ID like `claude-sonnet-4-5-20250929` into "Claude Sonnet 4.5".
 // Schema reference: https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions
-// Handles three documented shapes for the sonnet/opus/haiku/fable families:
+// Handles three documented shapes for the sonnet/opus/haiku/fable/mythos families:
 //   - Dateless 4.6+:        claude-{name}-{major}-{minor}            (canonical snapshot)
 //   - Dated pre-4.6:        claude-{name}-{major}-{minor}-{YYYYMMDD}
 //   - Convenience alias:    claude-{name}-{major}-{minor}            (resolves to most recent dated snapshot)
-// Unknown families (anything not in `(sonnet|opus|haiku|fable)`) fall through to raw display.
+// Unknown families (anything not in the regex) fall through to raw display.
 function formatModelName(model) {
   if (!model || !model.startsWith('claude-')) {
     return model || 'Unknown';
   }
 
   // New format: claude-{type}-{major}[-{minor}][-{date}]
-  const newFormatMatch = model.match(/^claude-(sonnet|opus|haiku|fable)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i);
+  const newFormatMatch = model.match(/^claude-(sonnet|opus|haiku|fable|mythos)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i);
   if (newFormatMatch) {
     const [, modelType, major, minor] = newFormatMatch;
     const modelName = modelType.charAt(0).toUpperCase() + modelType.slice(1);
@@ -1175,7 +1747,7 @@ function formatModelName(model) {
   }
 
   // Old format: claude-{major}[-{minor}]-{type}-{date}
-  const oldFormatMatch = model.match(/^claude-(\d+)(?:-(\d+))?-(sonnet|opus|haiku|fable)-\d{8}$/i);
+  const oldFormatMatch = model.match(/^claude-(\d+)(?:-(\d+))?-(sonnet|opus|haiku|fable|mythos)-\d{8}$/i);
   if (oldFormatMatch) {
     const [, major, minor, modelType] = oldFormatMatch;
     const modelName = modelType.charAt(0).toUpperCase() + modelType.slice(1);
@@ -1193,6 +1765,7 @@ function getModelBadgeClass(model) {
   if (model.includes('opus')) return 'opus';
   if (model.includes('haiku')) return 'haiku';
   if (model.includes('fable')) return 'fable';
+  if (model.includes('mythos')) return 'mythos';
   return '';
 }
 
@@ -1609,6 +2182,823 @@ function collectConversationFiles(data) {
   return files;
 }
 
+// ---------------------------------------------------------------------------
+// Memory export
+//
+// claude.ai has two memory systems, and an account uses one of them
+// (GET /memory/settings -> memory_mode):
+//   - file based memory ("melange"): POST /melange/list returns file metadata,
+//     POST /melange/read {path} returns one file with its content. Project
+//     memory lives under the path prefix /projects/<uuid>/.
+//   - classic memory: GET /memory returns one text blob, ?project_uuid= scopes
+//     it to a project.
+// Personal preferences (Settings > General) come from GET /api/account_profile.
+// Everything is read only, same-origin claude.ai with the session cookies.
+
+const MEMORY_READ_CONCURRENCY = 3;
+
+function _memorySafePath(path) {
+  const segs = String(path || '')
+    .split('/')
+    .map(s => s.trim())
+    .filter(s => s && s !== '.' && s !== '..')
+    .map(s => s.replace(/[<>:"\\|?*\x00-\x1f]/g, '_'));
+  return segs.length ? segs.join('/') : null;
+}
+
+async function _memoryJson(fetchImpl, url, init = {}) {
+  const headers = { 'Accept': 'application/json' };
+  if (init.body) headers['Content-Type'] = 'application/json';
+  const res = await fetchImpl(url, { credentials: 'include', ...init, headers });
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+// Fetch everything memory related for the account, or for one project when
+// options.projectUuid is set. Never throws: problems land in data.errors.
+async function fetchMemoryData(orgId, options = {}) {
+  // Firefox content scripts: content.fetch sends requests as the page (same-origin)
+  const pageFetch = (typeof content !== 'undefined' && content && typeof content.fetch === 'function') ? content.fetch.bind(content) : null;
+  const fetchImpl = options.fetchImpl || pageFetch || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+  const projectUuid = options.projectUuid || null;
+  const base = `https://claude.ai/api/organizations/${orgId}`;
+  const data = {
+    scope: projectUuid ? 'project' : 'account',
+    projectUuid,
+    settings: null,
+    files: [],
+    categories: [],
+    classic: null,
+    profile: null,
+    errors: [],
+  };
+  if (!fetchImpl || !orgId) {
+    data.errors.push('Memory: no organization or fetch available');
+    return data;
+  }
+
+  try {
+    data.settings = await _memoryJson(fetchImpl, `${base}/memory/settings`);
+  } catch (e) {
+    if (e.status !== 404) data.errors.push(`Memory settings: ${e.message}`);
+  }
+
+  try {
+    const body = projectUuid ? { path_prefix: `/projects/${projectUuid}/` } : {};
+    const list = await _memoryJson(fetchImpl, `${base}/melange/list`, { method: 'POST', body: JSON.stringify(body) });
+    const items = Array.isArray(list && list.data) ? list.data.filter(i => i && i.path) : [];
+    data.categories = Array.isArray(list && list.categories) ? list.categories : [];
+    for (let i = 0; i < items.length; i += MEMORY_READ_CONCURRENCY) {
+      const batch = items.slice(i, i + MEMORY_READ_CONCURRENCY);
+      const results = await Promise.all(batch.map(async (item) => {
+        try {
+          const full = await _memoryJson(fetchImpl, `${base}/melange/read`, {
+            method: 'POST',
+            body: JSON.stringify({ path: item.path }),
+          });
+          return { ...item, content: typeof (full && full.content) === 'string' ? full.content : '' };
+        } catch (e) {
+          data.errors.push(`Memory file ${item.path}: ${e.message}`);
+          return { ...item, content: null };
+        }
+      }));
+      data.files.push(...results);
+    }
+  } catch (e) {
+    // 404/405 just means this account has no file based memory
+    if (e.status !== 404 && e.status !== 405) data.errors.push(`Memory files: ${e.message}`);
+  }
+
+  try {
+    const q = projectUuid ? `?project_uuid=${encodeURIComponent(projectUuid)}` : '';
+    data.classic = await _memoryJson(fetchImpl, `${base}/memory${q}`);
+  } catch (e) {
+    if (e.status !== 404) data.errors.push(`Classic memory: ${e.message}`);
+  }
+
+  if (!projectUuid) {
+    try {
+      data.profile = await _memoryJson(fetchImpl, 'https://claude.ai/api/account_profile');
+    } catch (e) {
+      data.errors.push(`Personal preferences: ${e.message}`);
+    }
+  }
+
+  return data;
+}
+
+function _memoryDate(value) {
+  return typeof value === 'string' && value.length >= 10 ? value.slice(0, 10) : '';
+}
+
+// Turn fetchMemoryData() output into files for a "memory" folder.
+// Returns { files: [{ path, content }], fileCount, hasClassic, hasPreferences, isEmpty }.
+function buildMemoryExportFiles(data, options = {}) {
+  data = data || {};
+  const exportedAt = options.exportedAt || new Date().toLocaleString();
+  const out = [];
+  const used = new Set();
+  const add = (path, content) => {
+    let p = path;
+    if (used.has(p)) {
+      const dot = p.lastIndexOf('.');
+      const slash = p.lastIndexOf('/');
+      const hasExt = dot > slash + 1;
+      const stem = hasExt ? p.slice(0, dot) : p;
+      const ext = hasExt ? p.slice(dot) : '';
+      let n = 2;
+      while (used.has(`${stem}_${n}${ext}`)) n++;
+      p = `${stem}_${n}${ext}`;
+    }
+    used.add(p);
+    out.push({ path: p, content });
+    return p;
+  };
+  used.add('README.md');
+
+  // Memory files, with the project prefix dropped for project scoped exports
+  const projectPrefix = data.projectUuid ? `projects/${data.projectUuid}/` : null;
+  const rows = [];
+  for (const f of data.files || []) {
+    let rel = _memorySafePath(f.path);
+    if (!rel) continue;
+    if (projectPrefix && rel.startsWith(projectPrefix)) rel = rel.slice(projectPrefix.length) || 'memory.md';
+    const saved = typeof f.content === 'string' ? add(`files/${rel}`, f.content) : null;
+    rows.push({ file: f, saved, rel });
+  }
+
+  const classicText = data.classic && typeof data.classic.memory === 'string' ? data.classic.memory.trim() : '';
+  let classicSaved = null;
+  if (classicText) {
+    classicSaved = add('classic_memory.md', `# Memory\n\n${classicText}\n`);
+  }
+  const controls = data.classic && Array.isArray(data.classic.controls) ? data.classic.controls : [];
+  let controlsSaved = null;
+  if (controls.length) {
+    controlsSaved = add('classic_memory_controls.json', JSON.stringify(controls, null, 2));
+  }
+
+  const profile = data.profile || {};
+  const prefs = typeof profile.conversation_preferences === 'string' ? profile.conversation_preferences.trim() : '';
+  let prefsSaved = null;
+  if (prefs) {
+    prefsSaved = add('personal_preferences.md', `# Personal preferences\n\nWhat Claude is asked to consider in every response (claude.ai Settings > General).\n\n${prefs}\n`);
+  }
+  const coworkInstr = typeof profile.cowork_global_instructions === 'string' ? profile.cowork_global_instructions.trim() : '';
+  let coworkSaved = null;
+  if (coworkInstr) {
+    coworkSaved = add('cowork_instructions.md', `# Cowork instructions\n\n${coworkInstr}\n`);
+  }
+
+  // README index
+  const lines = [];
+  const isProject = data.scope === 'project';
+  lines.push(isProject ? `# Project memory${options.projectName ? `: ${options.projectName}` : ''}` : '# Claude memory');
+  lines.push('');
+  lines.push(`Exported from claude.ai on ${exportedAt}.`);
+  const mode = data.settings && data.settings.memory_mode;
+  if (mode) {
+    lines.push(`Memory system: \`${mode}\`${mode === 'melange' ? ' (file based memory)' : ''}.`);
+  }
+  lines.push('');
+
+  const savedRows = rows.filter(r => r.saved);
+  if (savedRows.length) {
+    lines.push(`## Memory files (${savedRows.length})`);
+    lines.push('');
+    const cats = (data.categories || []).slice().sort((a, b) => (a.sort_order || 0) - (b.sort_order || 0));
+    const catName = new Map(cats.map(c => [c.id, c.display_name || c.id]));
+    const groups = new Map();
+    for (const c of cats) groups.set(c.id, []);
+    for (const r of savedRows) {
+      const key = catName.has(r.file.category_id) ? r.file.category_id : '__other';
+      if (!groups.has(key)) groups.set(key, []);
+      groups.get(key).push(r);
+    }
+    for (const [key, list] of groups) {
+      if (!list.length) continue;
+      lines.push(`### ${key === '__other' ? 'Other' : catName.get(key)}`);
+      lines.push('');
+      for (const r of list.sort((a, b) => a.saved.localeCompare(b.saved))) {
+        const name = r.file.display_name || r.rel;
+        const desc = typeof r.file.description === 'string' && r.file.description.trim()
+          ? ` - ${r.file.description.trim().replace(/\s+/g, ' ')}`
+          : '';
+        const date = _memoryDate(r.file.updated_at);
+        lines.push(`- [${name}](${encodeURI(r.saved)})${desc}${date ? ` _(updated ${date})_` : ''}`);
+      }
+      lines.push('');
+    }
+  }
+
+  const extras = [];
+  if (classicSaved) extras.push(`- [Memory summary](${classicSaved})${_memoryDate(data.classic.updated_at) ? ` _(updated ${_memoryDate(data.classic.updated_at)})_` : ''}`);
+  if (controlsSaved) extras.push(`- [Memory edits](${controlsSaved})`);
+  if (prefsSaved) extras.push(`- [Personal preferences](${prefsSaved})`);
+  if (coworkSaved) extras.push(`- [Cowork instructions](${coworkSaved})`);
+  if (extras.length) {
+    lines.push('## Other');
+    lines.push('');
+    lines.push(...extras);
+    lines.push('');
+  }
+
+  const isEmpty = savedRows.length === 0 && extras.length === 0;
+  if (isEmpty) {
+    lines.push(isProject ? '_This project has no memory yet._' : '_No memory or personal preferences found for this account._');
+    lines.push('');
+  }
+
+  const errors = (data.errors || []).slice();
+  for (const r of rows) {
+    if (!r.saved && !errors.some(e => e.includes(r.file.path))) errors.push(`Memory file ${r.file.path}: not readable`);
+  }
+  if (errors.length) {
+    lines.push('## Problems');
+    lines.push('');
+    for (const e of errors) lines.push(`- ${e}`);
+    lines.push('');
+  }
+
+  return {
+    files: [{ path: 'README.md', content: lines.join('\n') }, ...out],
+    fileCount: savedRows.length,
+    hasClassic: !!classicSaved,
+    hasPreferences: !!prefsSaved,
+    isEmpty,
+  };
+}
+
+// Write memory files into a JSZip folder. options.data skips the fetch
+// (used when the browse page got the data through the content script).
+async function addMemoryToZipFolder(folder, orgId, options = {}) {
+  const data = options.data || await fetchMemoryData(orgId, options);
+  const built = buildMemoryExportFiles(data, options);
+  for (const f of built.files) folder.file(f.path, f.content);
+  return built;
+}
+
+// ---------------------------------------------------------------------------
+// Claude Code sessions and Cowork projects export
+//
+// Neither shows up in chat_conversations. Both live on the claude.ai /v1/code
+// API, which wants the anthropic-version, anthropic-beta and
+// x-organization-uuid headers (it answers 400 without anthropic-version):
+//   GET /v1/code/sessions?limit=100              sessions, paged by next_cursor
+//   GET /v1/code/sessions/<id>/events?limit=200  events, newest first, ?cursor=
+//   GET /v1/code/channels?scope=all              Cowork projects
+//   GET /v1/code/channels/<id>/timeline          project feed, newest first
+//   GET /v1/code/channels/<id>/threads/<root>    one thread, oldest first
+//   GET /v1/code/channels/<id>/artifacts         artifacts made in the project
+// Read only: never POST anything to /v1/code (that starts sessions or sends messages).
+
+const CODE_API_BASE = 'https://claude.ai/v1/code';
+const CODE_API_BETA = 'ccr-byoc-2025-07-29,ccr-triggers-2026-01-30';
+const CODE_FETCH_CONCURRENCY = 3;
+const CODE_MAX_PAGES = 500;
+const CODE_TOOL_TEXT_LIMIT = 4000;
+
+async function _codeJson(fetchImpl, orgId, path) {
+  const res = await fetchImpl(`${CODE_API_BASE}${path}`, {
+    credentials: 'include',
+    headers: {
+      'Accept': 'application/json',
+      'anthropic-version': '2023-06-01',
+      'anthropic-beta': CODE_API_BETA,
+      'x-organization-uuid': orgId,
+    },
+  });
+  if (!res.ok) {
+    const err = new Error(`HTTP ${res.status}`);
+    err.status = res.status;
+    throw err;
+  }
+  return res.json();
+}
+
+// GET a list endpoint and follow next_cursor until it runs out.
+async function _codePaged(fetchImpl, orgId, path, limit = null) {
+  const items = [];
+  const seen = new Set();
+  let cursor = null;
+  for (let page = 0; page < CODE_MAX_PAGES; page++) {
+    const params = [];
+    if (limit) params.push(`limit=${limit}`);
+    if (cursor) params.push(`cursor=${encodeURIComponent(cursor)}`);
+    const url = params.length ? `${path}${path.includes('?') ? '&' : '?'}${params.join('&')}` : path;
+    const body = await _codeJson(fetchImpl, orgId, url);
+    const data = Array.isArray(body && body.data) ? body.data : [];
+    items.push(...data);
+    const next = body && body.next_cursor;
+    if (!next || !data.length || seen.has(String(next))) break;
+    seen.add(String(next));
+    cursor = next;
+  }
+  return items;
+}
+
+async function _codeInBatches(items, fn) {
+  const out = [];
+  for (let i = 0; i < items.length; i += CODE_FETCH_CONCURRENCY) {
+    out.push(...await Promise.all(items.slice(i, i + CODE_FETCH_CONCURRENCY).map(fn)));
+  }
+  return out;
+}
+
+// Fetch every Claude Code session and Cowork project with their messages.
+// options.onProgress(text) gets short status lines. Never throws: problems
+// land in data.errors.
+async function fetchCodeSessionsData(orgId, options = {}) {
+  const pageFetch = (typeof content !== 'undefined' && content && typeof content.fetch === 'function') ? content.fetch.bind(content) : null;
+  const fetchImpl = options.fetchImpl || pageFetch || (typeof fetch === 'function' ? fetch.bind(globalThis) : null);
+  const progress = typeof options.onProgress === 'function' ? options.onProgress : () => {};
+  const data = { sessions: [], projects: [], errors: [] };
+  if (!fetchImpl || !orgId) {
+    data.errors.push('Sessions: no organization or fetch available');
+    return data;
+  }
+
+  let projects = [];
+  try {
+    const body = await _codeJson(fetchImpl, orgId, '/channels?scope=all');
+    projects = Array.isArray(body && body.data) ? body.data.filter(p => p && p.id) : [];
+  } catch (e) {
+    if (e.status !== 404) data.errors.push(`Cowork projects: ${e.message}`);
+  }
+
+  let sessions = [];
+  try {
+    sessions = await _codePaged(fetchImpl, orgId, '/sessions', 100);
+  } catch (e) {
+    if (e.status !== 404) data.errors.push(`Claude Code sessions: ${e.message}`);
+  }
+  // A project's own agent session is exported with the project, not twice
+  const projectSessionIds = new Set();
+  for (const p of projects) {
+    if (p.channel_session_id) projectSessionIds.add(p.channel_session_id);
+    if (p.overview_session_id) projectSessionIds.add(p.overview_session_id);
+  }
+  const seenSessions = new Set();
+  sessions = sessions.filter(s => {
+    if (!s || !s.id || seenSessions.has(s.id) || projectSessionIds.has(s.id)) return false;
+    seenSessions.add(s.id);
+    return true;
+  });
+
+  let done = 0;
+  data.sessions = await _codeInBatches(sessions, async (session) => {
+    let events = null;
+    try {
+      events = await _codePaged(fetchImpl, orgId, `/sessions/${encodeURIComponent(session.id)}/events`, 200);
+    } catch (e) {
+      data.errors.push(`Session "${session.title || session.id}": ${e.message}`);
+    }
+    done++;
+    progress(`Exporting Claude Code sessions (${done}/${sessions.length})...`);
+    return { session, events };
+  });
+
+  done = 0;
+  data.projects = await _codeInBatches(projects, async (project) => {
+    const id = encodeURIComponent(project.id);
+    const label = project.name || project.id;
+    const entry = { project, timeline: [], threads: {}, artifacts: [], agentEvents: null };
+    try {
+      entry.timeline = await _codePaged(fetchImpl, orgId, `/channels/${id}/timeline`);
+    } catch (e) {
+      data.errors.push(`Cowork project "${label}" messages: ${e.message}`);
+    }
+    for (const msg of entry.timeline) {
+      if (!msg || !msg.id || !(Number(msg.reply_count) > 0)) continue;
+      try {
+        entry.threads[msg.id] = await _codePaged(fetchImpl, orgId, `/channels/${id}/threads/${encodeURIComponent(msg.id)}`);
+      } catch (e) {
+        data.errors.push(`Cowork project "${label}" thread ${msg.id}: ${e.message}`);
+      }
+    }
+    try {
+      const body = await _codeJson(fetchImpl, orgId, `/channels/${id}/artifacts`);
+      entry.artifacts = Array.isArray(body && body.data) ? body.data : [];
+    } catch (e) {
+      if (e.status !== 404) data.errors.push(`Cowork project "${label}" artifacts: ${e.message}`);
+    }
+    const agentSession = project.channel_session_id || project.overview_session_id;
+    if (agentSession) {
+      try {
+        entry.agentEvents = await _codePaged(fetchImpl, orgId, `/sessions/${encodeURIComponent(agentSession)}/events`, 200);
+      } catch (e) {
+        data.errors.push(`Cowork project "${label}" agent log: ${e.message}`);
+      }
+    }
+    done++;
+    progress(`Exporting Cowork projects (${done}/${projects.length})...`);
+    return entry;
+  });
+
+  return data;
+}
+
+function _codeStr(value) {
+  return typeof value === 'string' && value.trim() ? value.trim() : '';
+}
+
+function _codeDateTime(value) {
+  const s = _codeStr(value);
+  return s.length >= 16 ? `${s.slice(0, 10)} ${s.slice(11, 16)} UTC` : s;
+}
+
+function _codeText(value) {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) {
+    return value.map(b => {
+      if (!b) return '';
+      if (b.type === 'text') return b.text || '';
+      if (b.type === 'image') return '[image]';
+      return JSON.stringify(b);
+    }).join('\n');
+  }
+  if (value == null) return '';
+  return JSON.stringify(value, null, 2);
+}
+
+function _codeClip(text, limit = CODE_TOOL_TEXT_LIMIT) {
+  if (text.length <= limit) return text;
+  return `${text.slice(0, limit)}\n... (${text.length - limit} more characters)`;
+}
+
+// Fence that can't be closed early by backticks inside the text
+function _codeFence(text, lang = '') {
+  const longest = Math.max(2, ...(text.match(/`+/g) || []).map(s => s.length));
+  const fence = '`'.repeat(longest + 1);
+  return `${fence}${lang}\n${text}\n${fence}`;
+}
+
+function _codeSortEvents(events) {
+  const seen = new Set();
+  const out = [];
+  for (const e of events || []) {
+    if (!e || typeof e !== 'object') continue;
+    if (e.event_id) {
+      if (seen.has(e.event_id)) continue;
+      seen.add(e.event_id);
+    }
+    out.push(e);
+  }
+  return out.sort((a, b) => {
+    const d = (Number(a.sequence_num) || 0) - (Number(b.sequence_num) || 0);
+    return d || String(a.created_at || '').localeCompare(String(b.created_at || ''));
+  });
+}
+
+// Cowork agents answer through tools; show those posts as plain messages
+function _codeProjectPost(block) {
+  const name = String(block.name || '');
+  const text = block.input && _codeStr(block.input.text);
+  if (!text) return null;
+  if (/post_message$/.test(name)) return `**Posted to the project:**\n\n${text}`;
+  if (/message_thread$/.test(name)) return `**Posted to a thread:**\n\n${text}`;
+  return null;
+}
+
+// Turn session events into Markdown lines. Keeps user, assistant and tool
+// traffic; drops control, rate limit and telemetry events.
+function codeEventsToMarkdown(events, options = {}) {
+  const includeThinking = !!options.includeThinking;
+  const toolNames = new Map();
+  const lines = [];
+  let speaker = null;
+  const head = (who) => {
+    if (speaker === who) return;
+    lines.push(`## ${who}`, '');
+    speaker = who;
+  };
+
+  for (const e of _codeSortEvents(events)) {
+    const p = e.payload || {};
+    const type = e.event_type || p.type;
+    const msg = p.message || {};
+    if (type === 'user') {
+      if (p.isMeta || p.isSynthetic) continue;
+      const body = msg.content;
+      if (typeof body === 'string') {
+        const text = body.trim();
+        if (!text) continue;
+        if (/^<wake[\s>]/.test(text)) {
+          head('Project event');
+          lines.push(_codeFence(text), '');
+        } else {
+          head('You');
+          lines.push(text, '');
+        }
+        continue;
+      }
+      for (const b of Array.isArray(body) ? body : []) {
+        if (!b) continue;
+        if (b.type === 'text' && _codeStr(b.text)) {
+          head('You');
+          lines.push(b.text.trim(), '');
+        } else if (b.type === 'image') {
+          head('You');
+          lines.push('_[image]_', '');
+        } else if (b.type === 'tool_result') {
+          head('Claude');
+          const name = toolNames.get(b.tool_use_id) || 'tool';
+          lines.push('<details>', `<summary>${b.is_error ? 'Error from' : 'Result of'} ${name}</summary>`, '', _codeFence(_codeClip(_codeText(b.content))), '', '</details>', '');
+        }
+      }
+    } else if (type === 'assistant') {
+      const blocks = Array.isArray(msg.content) ? msg.content : [];
+      for (const b of blocks) {
+        if (!b) continue;
+        if (b.type === 'text' && _codeStr(b.text)) {
+          head('Claude');
+          lines.push(b.text.trim(), '');
+        } else if (b.type === 'thinking' && includeThinking && _codeStr(b.thinking)) {
+          head('Claude');
+          lines.push('<details>', '<summary>Thinking</summary>', '', b.thinking.trim(), '', '</details>', '');
+        } else if (b.type === 'tool_use') {
+          head('Claude');
+          if (b.id) toolNames.set(b.id, b.name || 'tool');
+          const posted = _codeProjectPost(b);
+          if (posted) {
+            lines.push(posted, '');
+          } else {
+            lines.push(`**Tool:** \`${b.name || 'tool'}\``, '', _codeFence(_codeClip(JSON.stringify(b.input == null ? {} : b.input, null, 2)), 'json'), '');
+          }
+        }
+      }
+    } else if (type === 'result' && p.is_error) {
+      head('Claude');
+      lines.push(`> Turn ended with an error${p.subtype ? ` (${p.subtype})` : ''}.`, '');
+    }
+  }
+  return lines;
+}
+
+function _codeRepos(sources) {
+  const out = [];
+  for (const src of Array.isArray(sources) ? sources : []) {
+    const url = src && _codeStr(src.url);
+    if (!url) continue;
+    const rev = _codeStr(src.revision).replace(/^refs\/heads\//, '');
+    out.push(rev ? `${url} (${rev})` : url);
+  }
+  return out;
+}
+
+function buildCodeSessionMarkdown(entry, options = {}) {
+  const s = (entry && entry.session) || {};
+  const cfg = s.config || {};
+  const lines = [`# ${_codeStr(s.title) || 'Untitled session'}`, ''];
+  if (s.id) lines.push(`- Session: \`${s.id}\``);
+  if (_codeStr(s.created_at)) lines.push(`- Created: ${_codeDateTime(s.created_at)}`);
+  const last = _codeStr(s.last_event_at) || _codeStr(s.updated_at);
+  if (last) lines.push(`- Last activity: ${_codeDateTime(last)}`);
+  if (_codeStr(cfg.origin)) lines.push(`- Started from: ${cfg.origin}`);
+  if (_codeStr(s.environment_kind)) lines.push(`- Environment: ${s.environment_kind}`);
+  if (_codeStr(cfg.model)) lines.push(`- Model: ${cfg.model}`);
+  const repos = _codeRepos(cfg.sources);
+  if (repos.length) lines.push(`- Repository: ${repos.join(', ')}`);
+  if (_codeStr(s.status)) lines.push(`- Status: ${s.status}${_codeStr(s.status_bucket) ? ` (${s.status_bucket})` : ''}`);
+  lines.push('', '---', '');
+  if (!Array.isArray(entry && entry.events)) {
+    lines.push('_The messages of this session could not be downloaded._', '');
+  } else {
+    const body = codeEventsToMarkdown(entry.events, options);
+    if (body.length) lines.push(...body);
+    else lines.push('_No messages in this session._', '');
+  }
+  return lines.join('\n');
+}
+
+function _codeAuthor(msg, project, members) {
+  if (msg.author_agent_id) return 'Claude';
+  const acct = msg.author_account_id;
+  if (acct && project.membership && project.membership.account_id === acct) return 'You';
+  if (acct && members.has(acct)) return members.get(acct);
+  return acct ? 'Member' : 'Unknown';
+}
+
+function _codeProjectMessage(msg, project, members, lines, options = {}) {
+  const when = _codeDateTime(msg.created_at);
+  lines.push(`### ${_codeAuthor(msg, project, members)}${when ? `, ${when}` : ''}`, '');
+  const body = _codeStr(msg.body);
+  if (body) lines.push(body, '');
+  const attachments = Array.isArray(msg.attachments) ? msg.attachments : [];
+  if (attachments.length) {
+    lines.push('Attachments:');
+    for (const a of attachments) {
+      const size = Number(a && a.size_bytes);
+      lines.push(`- ${(a && (a.filename || a.file_id)) || 'file'}${size ? ` (${Math.round(size / 1024)} KB)` : ''}`);
+    }
+    lines.push('');
+  }
+  const outputs = Array.isArray(msg.attached_outputs) ? msg.attached_outputs : [];
+  if (outputs.length) {
+    lines.push('Outputs:');
+    for (const o of outputs) {
+      const name = (o && (o.filename || o.path || o.id)) || 'output';
+      lines.push(o && _codeStr(o.href) ? `- [${name}](${o.href})` : `- ${name}`);
+    }
+    lines.push('');
+  }
+  if (options.threadLink) lines.push(options.threadLink, '');
+}
+
+function _codeSafeName(name, fallback) {
+  const s = String(name || '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '_').replace(/\s+/g, ' ').trim().slice(0, 100).replace(/[. ]+$/, '');
+  return s || fallback;
+}
+
+// Turn fetchCodeSessionsData() output into files.
+// Returns { files: [{ path, content }], sessionCount, projectCount, isEmpty }.
+// Paths are relative to the export root: _claude_code_sessions/ and _cowork_projects/.
+function buildCodeSessionsExportFiles(data, options = {}) {
+  data = data || {};
+  const exportedAt = options.exportedAt || new Date().toLocaleString();
+  const files = [];
+  const used = new Set();
+  const unique = (dir, base, ext) => {
+    let name = `${base}${ext}`;
+    let n = 2;
+    while (used.has(`${dir}/${name}`.toLowerCase())) name = `${base}_${n++}${ext}`;
+    used.add(`${dir}/${name}`.toLowerCase());
+    return `${dir}/${name}`;
+  };
+
+  // Claude Code sessions, newest first in the index
+  const sessions = (data.sessions || []).filter(e => e && e.session)
+    .sort((a, b) => String(b.session.created_at || '').localeCompare(String(a.session.created_at || '')));
+  const sessionRows = [];
+  for (const entry of sessions) {
+    const s = entry.session;
+    const date = _memoryDate(s.created_at);
+    const base = _codeSafeName(`${date ? `${date} ` : ''}${s.title || s.id}`, 'session');
+    const path = unique('_claude_code_sessions', base, '.md');
+    files.push({ path, content: buildCodeSessionMarkdown(entry, options) });
+    sessionRows.push({ s, rel: path.slice('_claude_code_sessions/'.length) });
+  }
+  if (sessionRows.length) {
+    const idx = ['# Claude Code sessions', '', `Exported from claude.ai on ${exportedAt}.`, '', `${sessionRows.length} session${sessionRows.length === 1 ? '' : 's'}, newest first.`, ''];
+    for (const { s, rel } of sessionRows) {
+      const bits = [_memoryDate(s.created_at), _codeStr(s.config && s.config.origin), _codeStr(s.environment_kind)].filter(Boolean);
+      idx.push(`- [${_codeStr(s.title) || s.id}](${encodeURI(rel)})${bits.length ? ` _(${bits.join(', ')})_` : ''}`);
+    }
+    idx.push('');
+    files.unshift({ path: '_claude_code_sessions/README.md', content: idx.join('\n') });
+  }
+
+  // Cowork projects: one folder each
+  const projects = (data.projects || []).filter(e => e && e.project);
+  const projectRows = [];
+  for (const entry of projects) {
+    const p = entry.project;
+    const dir = unique('_cowork_projects', _codeSafeName(p.name || p.id, 'project'), '');
+    const members = new Map();
+    for (const m of [...(Array.isArray(p.members) ? p.members : []), ...(Array.isArray(p.guests) ? p.guests : [])]) {
+      const acct = m && (m.account_id || m.id);
+      const name = m && (_codeStr(m.display_name) || _codeStr(m.full_name) || _codeStr(m.name));
+      if (acct && name) members.set(acct, name);
+    }
+
+    const lines = [`# ${_codeStr(p.name) || 'Untitled project'}`, ''];
+    if (_codeStr(p.topic)) lines.push(p.topic.trim(), '');
+    if (_codeStr(p.created_at)) lines.push(`- Created: ${_codeDateTime(p.created_at)}`);
+    if (_codeStr(p.last_activity_at)) lines.push(`- Last activity: ${_codeDateTime(p.last_activity_at)}`);
+    if (_codeStr(p.visibility)) lines.push(`- Visibility: ${p.visibility}`);
+    if (typeof p.memory_enabled === 'boolean') lines.push(`- Project memory: ${p.memory_enabled ? 'on' : 'off'}`);
+    if (p.archived_at) lines.push(`- Archived: ${_codeDateTime(p.archived_at)}`);
+    lines.push('');
+
+    const timeline = (entry.timeline || []).filter(Boolean)
+      .sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+    let threadCount = 0;
+    lines.push('## Messages', '');
+    if (!timeline.length) lines.push('_No messages._', '');
+    for (const msg of timeline) {
+      const thread = entry.threads && entry.threads[msg.id];
+      let threadLink = '';
+      if (Array.isArray(thread) && thread.length) {
+        threadCount++;
+        const tpath = `threads/${_codeSafeName(msg.id, `thread_${threadCount}`)}.md`;
+        const tlines = [`# Thread in ${_codeStr(p.name) || 'project'}`, ''];
+        const sorted = thread.filter(Boolean).sort((a, b) => String(a.created_at || '').localeCompare(String(b.created_at || '')));
+        for (const t of sorted) _codeProjectMessage(t, p, members, tlines);
+        files.push({ path: `${dir}/${tpath}`, content: tlines.join('\n') });
+        const replies = Math.max(0, sorted.length - 1);
+        threadLink = `_Thread with ${replies} ${replies === 1 ? 'reply' : 'replies'}: [open](${tpath})_`;
+      }
+      _codeProjectMessage(msg, p, members, lines, { threadLink });
+    }
+
+    const artifacts = (entry.artifacts || []).filter(Boolean);
+    if (artifacts.length) {
+      lines.push('## Artifacts', '');
+      for (const a of artifacts) {
+        const title = _codeStr(a.title) || a.slug || 'artifact';
+        const date = _memoryDate(a.updated_at);
+        lines.push(`${_codeStr(a.url) ? `- [${title}](${a.url})` : `- ${title}`}${date ? ` _(updated ${date})_` : ''}`);
+      }
+      lines.push('');
+    }
+
+    const agentBody = Array.isArray(entry.agentEvents) ? codeEventsToMarkdown(entry.agentEvents, options) : [];
+    if (agentBody.length) {
+      files.push({
+        path: `${dir}/agent_log.md`,
+        content: [`# Agent log: ${_codeStr(p.name) || 'project'}`, '', 'What the project agent saw and did behind the messages: wake ups, tool calls and results.', '', '---', '', ...agentBody].join('\n'),
+      });
+      lines.push('Agent work log: [agent_log.md](agent_log.md)', '');
+    }
+
+    files.push({ path: `${dir}/README.md`, content: lines.join('\n') });
+    projectRows.push({ p, rel: dir.slice('_cowork_projects/'.length), count: timeline.length });
+  }
+  if (projectRows.length) {
+    const idx = ['# Cowork projects', '', `Exported from claude.ai on ${exportedAt}.`, ''];
+    for (const { p, rel, count } of projectRows) {
+      idx.push(`- [${_codeStr(p.name) || p.id}](${encodeURI(rel)}/README.md) _(${count} message${count === 1 ? '' : 's'})_`);
+    }
+    idx.push('');
+    files.push({ path: '_cowork_projects/README.md', content: idx.join('\n') });
+  }
+
+  const errors = data.errors || [];
+  if (errors.length) {
+    const target = sessionRows.length || !projectRows.length ? '_claude_code_sessions/_problems.md' : '_cowork_projects/_problems.md';
+    files.push({ path: target, content: ['# Problems during export', '', ...errors.map(e => `- ${e}`), ''].join('\n') });
+  }
+
+  return {
+    files,
+    sessionCount: sessionRows.length,
+    projectCount: projectRows.length,
+    isEmpty: sessionRows.length === 0 && projectRows.length === 0,
+  };
+}
+
+// Write sessions and Cowork projects into the root of a JSZip archive.
+// options.data skips the fetch (the browse page gets built files instead).
+async function addCodeSessionsToZip(zip, orgId, options = {}) {
+  const data = options.data || await fetchCodeSessionsData(orgId, options);
+  const built = buildCodeSessionsExportFiles(data, options);
+  for (const f of built.files) zip.file(f.path, f.content);
+  return built;
+}
+
+// ---------------------------------------------------------------------------
+// Export All progress
+//
+// Export All runs in the claude.ai tab's content script, not in the popup, so
+// it keeps going when the popup closes. The content script reports progress to
+// background.js, which keeps it in chrome.storage.local under exportAllState
+// (and on the toolbar badge). The popup reads it back with this helper.
+//
+// State: { status: 'running' | 'done' | 'error' | 'stopped', phase: 'list' |
+// 'chats' | 'memory' | 'sessions' | 'zip', current, total, message, count,
+// warnings, error, startedAt, updatedAt, finishedAt, tabId, seen }
+
+const EXPORT_ALL_STATE_KEY = 'exportAllState';
+const EXPORT_ALL_RECENT_MS = 10 * 60 * 1000;
+
+function exportAllPercent(state) {
+  if (!state || state.status !== 'running' || state.phase !== 'chats') return null;
+  const total = Number(state.total) || 0;
+  if (total <= 0) return null;
+  return Math.max(0, Math.min(99, Math.floor((Number(state.current) || 0) / total * 100)));
+}
+
+// Popup status line for the stored state. Returns null when there's nothing
+// worth showing (no export yet, or the last one ended a while ago).
+function describeExportAllState(state, now = Date.now()) {
+  if (!state || typeof state !== 'object' || !state.status) return null;
+  if (state.status === 'running') {
+    return {
+      running: true,
+      type: 'info',
+      text: `${state.message || 'Export All is running...'} You can close this popup: progress also shows on the claude.ai page. Keep that tab open until the ZIP downloads.`,
+    };
+  }
+  const ended = Date.parse(state.finishedAt || state.updatedAt || '');
+  if (!ended || now - ended > EXPORT_ALL_RECENT_MS) return null;
+  const when = new Date(ended).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (state.status === 'done') {
+    if (state.warnings) {
+      return { running: false, type: 'info', text: `Export All finished at ${when}. ${state.warnings}` };
+    }
+    const n = Number(state.count) || 0;
+    return { running: false, type: 'success', text: `Export All finished at ${when}: ${n} conversation${n === 1 ? '' : 's'} exported. The ZIP is in your downloads.` };
+  }
+  if (state.status === 'stopped') {
+    return { running: false, type: 'error', text: `Export All stopped at ${when}. ${state.message || 'The claude.ai tab running it was closed or reloaded.'}` };
+  }
+  return { running: false, type: 'error', text: `Export All failed at ${when}: ${state.error || state.message || 'unknown error'}` };
+}
+
 // Functions are available globally in the browser context
 // In Node (vitest), expose them via module.exports for testing
 if (typeof module !== 'undefined' && module.exports) {
@@ -1630,8 +3020,26 @@ if (typeof module !== 'undefined' && module.exports) {
     isProgrammingLanguage,
     convertArtifactFormat,
     extractArtifactFiles,
+    ARTIFACT_LINK_RE,
+    ARTIFACT_KIND_LABELS,
+    ARTIFACT_TYPE_SLUGS,
+    classifyArtifactKind,
+    extractArtifactRefsFromMessage,
+    collectArtifactRefs,
+    buildLibraryArtifactsManifest,
     extractAttachmentFiles,
     collectConversationFiles,
+    fetchMemoryData,
+    buildMemoryExportFiles,
+    addMemoryToZipFolder,
+    fetchCodeSessionsData,
+    codeEventsToMarkdown,
+    buildCodeSessionMarkdown,
+    buildCodeSessionsExportFiles,
+    addCodeSessionsToZip,
+    EXPORT_ALL_STATE_KEY,
+    exportAllPercent,
+    describeExportAllState,
     DEFAULT_MODEL_TIMELINE,
     inferModel,
     formatModelName,

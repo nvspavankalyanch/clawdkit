@@ -145,7 +145,9 @@ document.getElementById('exportCurrent').addEventListener('click', async () => {
       includeArtifacts: document.getElementById('includeArtifacts').checked,
       extractArtifacts: document.getElementById('extractArtifacts').checked,
       artifactFormat: document.getElementById('artifactFormat').value,
-      flattenArtifacts: document.getElementById('flattenArtifacts').checked
+      flattenArtifacts: document.getElementById('flattenArtifacts').checked,
+      fetchLibraryArtifacts: document.getElementById('fetchLibraryArtifacts')?.checked !== false,
+      docsExportFormat: document.getElementById('docsExportFormat')?.value || 'markdown'
     }, (response) => {
       if (chrome.runtime.lastError) {
         console.error('Chrome runtime error:', chrome.runtime.lastError);
@@ -174,12 +176,75 @@ document.getElementById('exportCurrent').addEventListener('click', async () => {
     chrome.tabs.create({ url: chrome.runtime.getURL('browse.html') });
   });
 
+  // Export All keeps running in the claude.ai tab after this popup closes.
+  // background.js stores its progress (exportAllState); show it here, live,
+  // and don't let a second click start a duplicate export.
+  let exportAllStarting = false;
+
+  function readExportAllState() {
+    return new Promise(resolve => chrome.storage.local.get([EXPORT_ALL_STATE_KEY], r => resolve(r[EXPORT_ALL_STATE_KEY] || null)));
+  }
+
+  // A stored "running" state can outlive its tab (browser restart or crash).
+  // Ask that tab; if it doesn't say it's still running, record it as stopped.
+  async function confirmExportAllRunning(state) {
+    if (!state || state.status !== 'running') return state;
+    const alive = await new Promise(resolve => {
+      if (typeof state.tabId !== 'number') return resolve(false);
+      try {
+        chrome.tabs.sendMessage(state.tabId, { action: 'exportAllStatus' }, (res) => {
+          if (chrome.runtime.lastError) return resolve(false);
+          resolve(!!(res && res.running));
+        });
+      } catch (e) {
+        resolve(false);
+      }
+    });
+    if (alive) return state;
+    const now = new Date().toISOString();
+    const stopped = { ...state, status: 'stopped', message: 'It is no longer running (its claude.ai tab was closed or reloaded, or the browser restarted), so nothing was downloaded.', finishedAt: now, updatedAt: now };
+    chrome.storage.local.set({ [EXPORT_ALL_STATE_KEY]: stopped });
+    return stopped;
+  }
+
+  function renderExportAllState(state) {
+    const button = document.getElementById('exportAll');
+    const info = typeof describeExportAllState === 'function' ? describeExportAllState(state) : null;
+    if (info && info.running) {
+      button.disabled = true;
+      showStatus(info.text, 'info');
+      return;
+    }
+    if (!exportAllStarting) button.disabled = false;
+    if (info) showStatus(info.text, info.type);
+    // Seeing a finished result in the popup clears the toolbar badge
+    if (state && state.status !== 'running' && !state.seen) {
+      chrome.storage.local.set({ [EXPORT_ALL_STATE_KEY]: { ...state, seen: true } });
+    }
+  }
+
+  document.addEventListener('DOMContentLoaded', async () => {
+    renderExportAllState(await confirmExportAllRunning(await readExportAllState()));
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[EXPORT_ALL_STATE_KEY]) renderExportAllState(changes[EXPORT_ALL_STATE_KEY].newValue);
+    });
+  });
+
   // Export all conversations
   document.getElementById('exportAll').addEventListener('click', async () => {
     const button = document.getElementById('exportAll');
     button.disabled = true;
+
+    // Already running (maybe started before this popup was opened)?
+    const current = await confirmExportAllRunning(await readExportAllState());
+    if (current && current.status === 'running') {
+      renderExportAllState(current);
+      return;
+    }
+
+    exportAllStarting = true;
     showStatus('Fetching all conversations...', 'info');
-    
+
     try {
       const orgId = await getOrgId();
       
@@ -199,20 +264,24 @@ document.getElementById('exportCurrent').addEventListener('click', async () => {
       includeArtifacts: document.getElementById('includeArtifacts').checked,
       extractArtifacts: document.getElementById('extractArtifacts').checked,
       artifactFormat: document.getElementById('artifactFormat').value,
-      flattenArtifacts: document.getElementById('flattenArtifacts').checked
+      flattenArtifacts: document.getElementById('flattenArtifacts').checked,
+      fetchLibraryArtifacts: document.getElementById('fetchLibraryArtifacts')?.checked !== false,
+      docsExportFormat: document.getElementById('docsExportFormat')?.value || 'markdown'
     }, (response) => {
+      // Only runs if the popup is still open when the export ends
+      exportAllStarting = false;
       if (chrome.runtime.lastError) {
         console.error('Chrome runtime error:', chrome.runtime.lastError);
         showStatus(`Error: ${chrome.runtime.lastError.message}`, 'error');
         button.disabled = false;
         return;
       }
-      
+
       if (response?.success) {
         if (response.warnings) {
           showStatus(response.warnings, 'info');
         } else {
-          showStatus(`Exported ${response.count} conversations!`, 'success');
+          showStatus(`Exported ${response.count} conversations! The ZIP is in your downloads.`, 'success');
         }
       } else {
         const errorMsg = response?.error || 'Export failed';
@@ -221,7 +290,9 @@ document.getElementById('exportCurrent').addEventListener('click', async () => {
       }
       button.disabled = false;
     });
+      showStatus('Export All started. You can close this popup: progress shows on the claude.ai page and on the toolbar icon. Keep that tab open until the ZIP downloads.', 'info');
     } catch (error) {
+      exportAllStarting = false;
       showStatus(error.message, 'error');
       button.disabled = false;
     }

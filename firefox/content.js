@@ -184,8 +184,161 @@ function detectClaudeTheme() {
     return files.length;
   }
 
+// ---------------------------------------------------------------------------
+// Export All progress
+//
+// Export All runs here, in the claude.ai tab, so it keeps going after the popup
+// closes. This shows a small panel on the page and reports progress to
+// background.js (which stores it for the popup and the toolbar badge).
+// Closing or reloading this tab stops the export, so we warn before unload.
+
+let exportAllRun = null;
+
+function createExportAllRun() {
+  const run = {
+    stopRequested: false,
+    state: {
+      status: 'running',
+      phase: 'list',
+      current: 0,
+      total: 0,
+      message: 'Loading your chat list...',
+      startedAt: new Date().toISOString(),
+    },
+  };
+
+  // Report to background.js, at most every 750 ms unless forced
+  let lastSent = 0;
+  let pendingSend = null;
+  const send = (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastSent < 750) {
+      if (!pendingSend) pendingSend = setTimeout(() => { pendingSend = null; send(true); }, 750);
+      return;
+    }
+    lastSent = now;
+    try {
+      chrome.runtime.sendMessage({ action: 'exportAllProgress', state: { ...run.state } }, () => void chrome.runtime.lastError);
+    } catch (e) {
+      // Extension reloaded mid-export: the page panel still works
+    }
+  };
+
+  // On-page panel (plain DOM, no innerHTML)
+  const panel = document.createElement('div');
+  panel.className = 'claude-exporter-progress';
+  panel.setAttribute('role', 'status');
+  panel.setAttribute('aria-live', 'polite');
+  const title = document.createElement('div');
+  title.className = 'claude-exporter-progress-title';
+  title.textContent = 'ClawdKit: Export All';
+  const text = document.createElement('div');
+  text.className = 'claude-exporter-progress-text';
+  const track = document.createElement('div');
+  track.className = 'claude-exporter-progress-track';
+  const bar = document.createElement('div');
+  bar.className = 'claude-exporter-progress-bar';
+  track.appendChild(bar);
+  const hint = document.createElement('div');
+  hint.className = 'claude-exporter-progress-hint';
+  hint.textContent = 'Keep this tab open until the ZIP downloads. You can use other tabs meanwhile.';
+  const actions = document.createElement('div');
+  actions.className = 'claude-exporter-progress-actions';
+  const stopBtn = document.createElement('button');
+  stopBtn.type = 'button';
+  stopBtn.textContent = 'Stop and save';
+  stopBtn.title = 'Stop fetching more chats and download what is exported so far';
+  stopBtn.addEventListener('click', () => {
+    run.stopRequested = true;
+    stopBtn.disabled = true;
+    run.update({ message: 'Stopping after the current chat...' });
+  });
+  const closeBtn = document.createElement('button');
+  closeBtn.type = 'button';
+  closeBtn.textContent = 'Close';
+  closeBtn.hidden = true;
+  closeBtn.addEventListener('click', () => panel.remove());
+  actions.append(stopBtn, closeBtn);
+  panel.append(title, text, track, hint, actions);
+  (document.body || document.documentElement).appendChild(panel);
+
+  let zipPercent = 0;
+  const render = () => {
+    const s = run.state;
+    text.textContent = s.status === 'running' ? s.message : (s.message || '');
+    let pct = 0;
+    if (s.phase === 'chats' && s.total > 0) pct = (s.current / s.total) * 100;
+    else if (s.phase === 'zip') pct = zipPercent;
+    else if (s.phase === 'memory' || s.phase === 'sessions') pct = 100;
+    if (s.status !== 'running') pct = 100;
+    bar.style.width = `${Math.max(2, Math.min(100, pct))}%`;
+    panel.dataset.status = s.status;
+  };
+
+  const beforeUnload = (e) => {
+    e.preventDefault();
+    e.returnValue = 'Export All is still running. Leaving this page stops it.';
+    return e.returnValue;
+  };
+  window.addEventListener('beforeunload', beforeUnload);
+
+  run.update = (patch) => {
+    if (patch.phase === 'zip' && typeof patch.zipPercent === 'number') zipPercent = patch.zipPercent;
+    const phaseChanged = patch.phase && patch.phase !== run.state.phase;
+    const { zipPercent: _ignored, ...rest } = patch;
+    Object.assign(run.state, rest);
+    render();
+    send(!!phaseChanged);
+  };
+
+  // Count one more chat started
+  run.step = () => {
+    const s = run.state;
+    s.current = Math.min(s.total || Infinity, (s.current || 0) + 1);
+    run.update({ message: `Exporting chats (${s.current}/${s.total})...` });
+  };
+
+  // Called with the response the popup gets
+  run.finish = (response) => {
+    window.removeEventListener('beforeunload', beforeUnload);
+    const now = new Date().toISOString();
+    const s = run.state;
+    if (response && response.success) {
+      s.status = 'done';
+      s.count = response.count || 0;
+      s.warnings = response.warnings ? String(response.warnings).slice(0, 400) : '';
+      s.message = s.warnings
+        ? `Done with problems. ${s.warnings}`
+        : `Done: ${s.count} conversation${s.count === 1 ? '' : 's'} exported. The ZIP is in your downloads.`;
+    } else {
+      s.status = 'error';
+      s.error = (response && response.error) || 'Export failed';
+      s.message = `Export failed: ${s.error}`;
+    }
+    s.finishedAt = now;
+    if (pendingSend) { clearTimeout(pendingSend); pendingSend = null; }
+    render();
+    send(true);
+    stopBtn.hidden = true;
+    closeBtn.hidden = false;
+    // A clean finish tidies itself away; problems stay until closed
+    if (s.status === 'done' && !s.warnings) setTimeout(() => panel.remove(), 30000);
+    if (exportAllRun === run) exportAllRun = null;
+  };
+
+  render();
+  send(true);
+  return run;
+}
+
   // Handle messages from popup
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
+  // Popup checks that a stored "running" export is really still running here
+  if (request.action === 'exportAllStatus') {
+    sendResponse({ success: true, running: !!exportAllRun, state: exportAllRun ? { ...exportAllRun.state } : null });
+    return true;
+  }
+
   // Auto-detect organization ID from Claude.ai API
   if (request.action === 'detectOrgId') {
     console.log('Auto-detecting organization ID...');
@@ -270,8 +423,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
 
         // Check if we need to extract artifacts to separate files
         if (request.extractArtifacts || request.flattenArtifacts) {
-          // Extract artifacts
-          const artifactFiles = extractArtifactFiles(data, request.artifactFormat || 'original');
+          // Extract artifacts (and fetch supported library artifacts like Docs)
+          let artifactFiles = extractArtifactFiles(data, request.artifactFormat || 'original');
+
+          if (artifactFiles.length > 0 && typeof resolveLibraryArtifactsForConversation === 'function') {
+            artifactFiles = await resolveLibraryArtifactsForConversation(request.orgId, data, artifactFiles, {
+              fetchLibraryArtifacts: request.fetchLibraryArtifacts !== false,
+              docsFormat: request.docsExportFormat || 'markdown',
+            });
+          }
 
           if (artifactFiles.length > 0) {
             // Create a ZIP with artifacts (and optionally conversation)
@@ -508,26 +668,76 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
       return true;
     }
 
+    // One Export All at a time per tab (reopening the popup must not start a second one)
+    if (exportAllRun) {
+      sendResponse({ success: false, error: 'Export All is already running in this tab. Its progress is shown at the bottom right of the claude.ai page.' });
+      return true;
+    }
+    const run = exportAllRun = createExportAllRun();
+    // Every reply also updates the page panel, the stored state and the badge.
+    // The popup may already be closed, in which case nobody gets the reply.
+    const respond = (response) => {
+      if (run.stopRequested && response && response.success) {
+        const note = `Stopped early: ${run.state.current} of ${run.state.total} chats were exported (memory and sessions were skipped).`;
+        response = { ...response, warnings: response.warnings ? `${note} ${response.warnings}` : note };
+      }
+      run.finish(response);
+      try { sendResponse(response); } catch (e) { /* popup closed */ }
+    };
+
     fetchAllConversations(request.orgId)
       .then(async conversations => {
         console.log(`Fetched ${conversations.length} conversations`);
+        run.update({ phase: 'chats', total: conversations.length, current: 0, message: `Exporting chats (0/${conversations.length})...` });
 
         // Load Obsidian filename template (only used when format === 'obsidian')
-        let obsidianTemplate = '';
-        if (request.format === 'obsidian') {
-          const storageData = await new Promise(resolve => chrome.storage.local.get(['obsidianFilenameTemplate'], resolve));
-          obsidianTemplate = storageData.obsidianFilenameTemplate || '';
-        }
+        // and the memory export preference (on unless turned off in Options)
+        const storageData = await new Promise(resolve => chrome.storage.local.get(['obsidianFilenameTemplate', 'includeMemory', 'includeCodeSessions'], resolve));
+        const obsidianTemplate = request.format === 'obsidian' ? (storageData.obsidianFilenameTemplate || '') : '';
+        // Artifacts-only exports stay artifacts-only
+        const includeMemory = storageData.includeMemory !== false && request.includeChats !== false;
+        const includeCodeSessions = storageData.includeCodeSessions !== false && request.includeChats !== false;
+
+        // Claude Code sessions and Cowork projects are not in the chat list,
+        // so they go in their own _claude_code_sessions/ and _cowork_projects/ folders
+        const addCodeSessions = async (zip) => {
+          if (!includeCodeSessions || run.stopRequested || typeof addCodeSessionsToZip !== 'function') return null;
+          run.update({ phase: 'sessions', message: 'Exporting Claude Code sessions and Cowork projects...' });
+          try {
+            return await addCodeSessionsToZip(zip, request.orgId, {
+              includeThinking: request.includeThinking,
+              onProgress: (message) => run.update({ message }),
+            });
+          } catch (err) {
+            console.error('Session export failed:', err);
+            return null;
+          }
+        };
+
+        // Account memory and personal preferences go in a top-level _memory/ folder
+        const addMemory = async (zip) => {
+          if (!includeMemory || run.stopRequested || typeof addMemoryToZipFolder !== 'function') return null;
+          run.update({ phase: 'memory', message: 'Exporting memory...' });
+          try {
+            return await addMemoryToZipFolder(zip.folder('_memory'), request.orgId);
+          } catch (err) {
+            console.error('Memory export failed:', err);
+            return null;
+          }
+        };
 
         if (request.extractArtifacts || request.flattenArtifacts) {
           // When extracting artifacts (nested or flat), always create a ZIP
           const zip = new JSZip();
+          const libraryArtifactCache = new Map();
           let processed = 0;
           let included = 0;
           let errors = [];
           const failedUuids = new Set();
 
           for (const conv of conversations) {
+            if (run.stopRequested) break;
+            run.step();
             try {
               processed++;
               console.log(`Scanning conversation ${processed}/${conversations.length}: ${conv.name || conv.uuid}`);
@@ -537,7 +747,7 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
               fullConv.model = inferModel(fullConv);
 
               // Extract artifacts first to check if this conversation should be included
-              const artifactFiles = extractArtifactFiles(fullConv, request.artifactFormat || 'original');
+              let artifactFiles = extractArtifactFiles(fullConv, request.artifactFormat || 'original');
 
               // If chats are disabled and no artifacts, skip this conversation
               if (request.includeChats === false && artifactFiles.length === 0) {
@@ -545,6 +755,15 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
                 // Add a small delay to avoid overwhelming the API
                 await new Promise(resolve => setTimeout(resolve, 500));
                 continue;
+              }
+
+              // Fetch supported library artifacts (Docs) with shared per-export cache
+              if (artifactFiles.length > 0 && typeof resolveLibraryArtifactsForConversation === 'function') {
+                artifactFiles = await resolveLibraryArtifactsForConversation(request.orgId, fullConv, artifactFiles, {
+                  fetchLibraryArtifacts: request.fetchLibraryArtifacts !== false,
+                  docsFormat: request.docsExportFormat || 'markdown',
+                  cache: libraryArtifactCache,
+                });
               }
 
               // Sanitize folder name
@@ -617,11 +836,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             }
           }
 
+          await addMemory(zip);
+          await addCodeSessions(zip);
+
           // Generate and download ZIP
-          const exportedIds = conversations.map(c => c.uuid).filter(id => !failedUuids.has(id));
+          const exportedIds = conversations.slice(0, run.state.current).map(c => c.uuid).filter(id => !failedUuids.has(id));
           recordExportTimestamps(exportedIds);
           try {
-            const blob = await zip.generateAsync({ type: 'blob' });
+            run.update({ phase: 'zip', zipPercent: 0, message: 'Building the ZIP file...' });
+            const blob = await zip.generateAsync({ type: 'blob' }, (meta) => {
+              run.update({ phase: 'zip', zipPercent: meta.percent, message: `Building the ZIP file (${Math.floor(meta.percent)}%)...` });
+            });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
@@ -636,19 +861,19 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             URL.revokeObjectURL(url);
           } catch (err) {
             console.error('ZIP generation failed:', err);
-            sendResponse({ success: false, error: 'ZIP generation failed: ' + err.message });
+            respond({ success: false, error: 'ZIP generation failed: ' + err.message });
             return;
           }
 
           if (errors.length > 0) {
             console.warn('Some conversations failed to export:', errors);
-            sendResponse({
+            respond({
               success: true,
               count: included,
               warnings: `Exported ${included}/${conversations.length} conversations. Some failed: ${errors.join('; ')}`
             });
           } else {
-            sendResponse({ success: true, count: included });
+            respond({ success: true, count: included });
           }
         } else {
           // For other formats without artifact extraction, create a ZIP
@@ -658,6 +883,8 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
           const failedUuids2 = new Set();
 
           for (const conv of conversations) {
+            if (run.stopRequested) break;
+            run.step();
             try {
               console.log(`Fetching full conversation ${count + 1}/${conversations.length}: ${conv.uuid}`);
               const fullConv = await fetchConversation(request.orgId, conv.uuid);
@@ -703,11 +930,17 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             }
           }
 
+          await addMemory(zip);
+          await addCodeSessions(zip);
+
           // Generate and download ZIP
-          const exportedIds2 = conversations.map(c => c.uuid).filter(id => !failedUuids2.has(id));
+          const exportedIds2 = conversations.slice(0, run.state.current).map(c => c.uuid).filter(id => !failedUuids2.has(id));
           recordExportTimestamps(exportedIds2);
           try {
-            const blob = await zip.generateAsync({ type: 'blob' });
+            run.update({ phase: 'zip', zipPercent: 0, message: 'Building the ZIP file...' });
+            const blob = await zip.generateAsync({ type: 'blob' }, (meta) => {
+              run.update({ phase: 'zip', zipPercent: meta.percent, message: `Building the ZIP file (${Math.floor(meta.percent)}%)...` });
+            });
             const url = URL.createObjectURL(blob);
             const a = document.createElement('a');
             a.href = url;
@@ -719,25 +952,25 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
             URL.revokeObjectURL(url);
           } catch (err) {
             console.error('ZIP generation failed:', err);
-            sendResponse({ success: false, error: 'ZIP generation failed: ' + err.message });
+            respond({ success: false, error: 'ZIP generation failed: ' + err.message });
             return;
           }
 
           if (errors.length > 0) {
             console.warn('Some conversations failed to export:', errors);
-            sendResponse({
+            respond({
               success: true,
               count,
               warnings: `Exported ${count}/${conversations.length} conversations. Some failed: ${errors.join('; ')}`
             });
           } else {
-            sendResponse({ success: true, count });
+            respond({ success: true, count });
           }
         }
       })
       .catch(error => {
         console.error('Export all conversations error:', error);
-        sendResponse({
+        respond({
           success: false,
           error: error.message,
           details: error.stack
@@ -763,6 +996,26 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
         });
       });
 
+    return true;
+  }
+
+  // Handle fetchMemory request from browse page (same-origin reads on claude.ai)
+  if (request.action === 'fetchMemory') {
+    fetchMemoryData(request.orgId, { projectUuid: request.projectUuid || null })
+      .then(data => sendResponse({ success: true, data }))
+      .catch(error => sendResponse({ success: false, error: error.message }));
+    return true;
+  }
+
+  // Handle fetchCodeSessions request from browse page. The files are built here
+  // so the reply stays small (raw events carry a lot of telemetry).
+  if (request.action === 'fetchCodeSessions') {
+    fetchCodeSessionsData(request.orgId)
+      .then(data => {
+        const built = buildCodeSessionsExportFiles(data, { includeThinking: request.includeThinking });
+        sendResponse({ success: true, built });
+      })
+      .catch(error => sendResponse({ success: false, error: error.message }));
     return true;
   }
 

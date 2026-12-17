@@ -1,0 +1,75 @@
+{
+  "uuid": "11111111-2222-3333-4444-555555555555",
+  "name": "Legacy artifacts chat",
+  "model": "claude-sonnet-4-5-20250929",
+  "created_at": "2026-05-01T12:00:00Z",
+  "updated_at": "2026-05-01T12:30:00Z",
+  "current_leaf_message_uuid": "m6",
+  "chat_messages": [
+    {
+      "uuid": "m1",
+      "sender": "human",
+      "parent_message_uuid": "00000000-0000-4000-8000-000000000000",
+      "created_at": "2026-05-01T12:00:00Z",
+      "content": [{ "type": "text", "text": "Write me a landing page and a README." }]
+    },
+    {
+      "uuid": "m2",
+      "sender": "assistant",
+      "parent_message_uuid": "m1",
+      "created_at": "2026-05-01T12:01:00Z",
+      "content": [
+        { "type": "text", "text": "Here is the page. See also https://claude.ai/chat/11111111-2222-3333-4444-555555555555 and https://claude.site/artifacts/abcdef12-3456-7890-abcd-ef1234567890." },
+        {
+          "type": "tool_use",
+          "name": "artifacts",
+          "input": { "command": "create", "id": "landing" },
+          "display_content": { "type": "code_block", "language": "html", "filename": "landing.html", "code": "<h1>Hello</h1>\n" }
+        },
+        {
+          "type": "tool_use",
+          "name": "create_file",
+          "input": { "path": "/mnt/user-data/outputs/README.md", "file_text": "# Readme\n\nSome **bold** text.\n" }
+        }
+      ]
+    },
+    {
+      "uuid": "m3",
+      "sender": "human",
+      "parent_message_uuid": "m2",
+      "created_at": "2026-05-01T12:02:00Z",
+      "content": [{ "type": "text", "text": "Now an old-style one and a chart." }]
+    },
+    {
+      "uuid": "m4",
+      "sender": "assistant",
+      "parent_message_uuid": "m3",
+      "created_at": "2026-05-01T12:03:00Z",
+      "content": [
+        { "type": "text", "text": "Sure.\n<antArtifact identifier=\"notes\" type=\"text/markdown\" title=\"Notes\">\n## Notes\n- one\n</antArtifact>\nDone." },
+        {
+          "type": "tool_use",
+          "name": "visualize:show_widget",
+          "input": { "title": "chart", "widget_code": "<svg viewBox=\"0 0 100 50\"><rect width=\"10\" height=\"10\"/></svg>" }
+        }
+      ]
+    },
+    {
+      "uuid": "m5",
+      "sender": "human",
+      "parent_message_uuid": "m4",
+      "created_at": "2026-05-01T12:04:00Z",
+      "content": [{ "type": "text", "text": "Thanks" }]
+    },
+    {
+      "uuid": "m6",
+      "sender": "assistant",
+      "parent_message_uuid": "m5",
+      "created_at": "2026-05-01T12:05:00Z",
+      "content": [
+        { "type": "thinking", "thinking": "User is happy." },
+        { "type": "text", "text": "You're welcome!" }
+      ]
+    }
+  ]
+}

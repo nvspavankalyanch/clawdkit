@@ -27,7 +27,8 @@ Keep it concise. Don't duplicate what's already here — update existing section
 
 ## Key Files (under `chrome/` and `firefox/`)
 - `content.js` — Content script injected on claude.ai pages (handles API calls, popup export actions)
-- `utils.js` — Shared utilities (convertToMarkdown, convertToText, downloadFile, extractArtifactFiles, etc.)
+- `utils.js` — Shared utilities (convertToMarkdown, convertToText, downloadFile, extractArtifactFiles, collectArtifactRefs, etc.)
+- `artifact-fetch.js` — Library artifact content fetcher (Step 3: Claude Docs via same-origin `/api/frame/*` with `X-Frame-CP: go`, concurrency cap, timeout, per-export cache, link-only fallback)
 - `browse.js` — Browse page logic (filtering, sorting, has its own export functions, always ZIPs)
 - `background.js` — Re-injects content scripts on install/update
 - `jszip.min.js` — ZIP library
@@ -54,6 +55,7 @@ Keep it concise. Don't duplicate what's already here — update existing section
 - Write concise, descriptive commit messages: `Fix bulk export to always ZIP instead of individual downloads`
 - Not: `wip`, `fix stuff`, `update`, `final FINAL (1)`
 - Group related changes into one commit (e.g., Chrome + Firefox changes for the same fix = one commit)
+- **No AI attribution, ever:** no `Co-Authored-By`, `Claude-Session` or other co-author/collaborator lines in commit messages or PR descriptions. Before the first commit in a new environment, set `git config user.name "Pavan Kalyan"` and `git config user.email "nvspavankalyanch@gmail.com"` so commits aren't authored by a default bot identity
 - Don't push unless asked
 - **Branching**: Do all development on `testing` branch. Merge to `main` only when creating a release
 
@@ -89,7 +91,7 @@ Every code change to `chrome/` must also be applied to `firefox/`. The files are
 Update `"version"` in BOTH `chrome/manifest.json` AND `firefox/manifest.json`.
 
 ### background.js must inject ALL content scripts
-When re-injecting into already-open tabs (on install/update), background.js must inject all files: `jszip.min.js`, `utils.js`, `content.js`, plus all counter scripts (`vendor/o200k_base.js`, `counter/constants.js`, `counter/bridge-client.js`, `counter/tokens.js`, `counter/ui.js`, `counter/main.js`). Missing any file causes "not defined" errors on already-open tabs.
+When re-injecting into already-open tabs (on install/update), background.js must inject all files: `jszip.min.js`, `utils.js`, `artifact-fetch.js`, `content.js`, plus all counter scripts (`vendor/o200k_base.js`, `counter/constants.js`, `counter/bridge-client.js`, `counter/tokens.js`, `counter/ui.js`, `counter/main.js`). Missing any file causes "not defined" errors on already-open tabs.
 
 ### Multi-file exports must always be ZIPped
 Any export producing more than one file should always create a ZIP — never trigger individual browser downloads.
@@ -133,6 +135,11 @@ When merging `testing` → `main` for a release, flip both manifest names to dro
 - **Popup "Export Current"** → sends message to content script on the active claude.ai tab
 - **Popup "Export All"** → sends message to content script, which fetches all conversations and ZIPs them
 - **Browse page** → loads conversation list via content script relay (`sendMessageToClaudeTab`), then exports directly via `fetch()` to claude.ai API
+- **Library artifacts** (Sep 2026+ Docs/Slides/Design/etc.) are linked from the chat JSON (`Artifact` `structured_content`, `mcp__Claude_Docs__*` results, and `claude.ai/artifact/...` links). `collectArtifactRefs` (utils.js) unifies UUID + 22-char viewer IDs and maps exact `type_slug` UUIDs; `extractArtifactFiles` appends `_library_artifacts.md`; `artifact-fetch.js` (`resolveLibraryArtifactsForConversation`) downloads Claude Docs via same-origin `/api/frame/*` (`X-Frame-CP: go`, no new host permissions) and updates `_library_artifacts.md` with export status or fallback reasons. Slides/Design/Sheets content fetching comes in later steps (see docs/TODO.md)
+- **Memory export** (`fetchMemoryData` / `buildMemoryExportFiles` / `addMemoryToZipFolder` in utils.js): `GET /memory/settings` gives `memory_mode`. File based memory ("melange") is `POST /melange/list` (`{}` for account, `{path_prefix: "/projects/<uuid>/"}` for a project) then `POST /melange/read {path}` per file; classic memory is `GET /memory` (`?project_uuid=` for a project); personal preferences are `GET /api/account_profile`. Read only: never call `/melange/edit` or `/memory/synthesize`. Export All writes `_memory/`, project export writes `context/memory/`. The browse page fetches memory through the content script (`fetchMemory` action) so the POSTs stay same-origin. Gated by the `includeMemory` storage key (Options toggle, default on)
+- **Claude Code sessions and Cowork projects** (`fetchCodeSessionsData` / `buildCodeSessionsExportFiles` / `addCodeSessionsToZip` in utils.js): not in `chat_conversations`. GETs on `https://claude.ai/v1/code` with headers `anthropic-version: 2023-06-01`, `anthropic-beta: ccr-byoc-2025-07-29,ccr-triggers-2026-01-30`, `x-organization-uuid` (400 without anthropic-version). Sessions `/sessions`, events `/sessions/<id>/events` (newest first, `cursor=` paging, sort by `sequence_num`), projects `/channels?scope=all`, then `/channels/<id>/timeline`, `/threads/<root id>`, `/artifacts`. Never POST to `/v1/code`. Export All writes `_claude_code_sessions/` and `_cowork_projects/` at the ZIP root; the browse page uses the `fetchCodeSessions` relay, which returns built files. Gated by the `includeCodeSessions` storage key (Options toggle, default on)
+- **Export All progress**: Export All runs in the claude.ai tab (content.js), never in the popup, so it survives the popup closing. `createExportAllRun` (content.js) draws the on-page panel, guards against a second run in the same tab, warns on unload, and sends `exportAllProgress` to background.js, which writes `exportAllState` to storage, sets the badge, and marks the run `stopped` on tab close or reload. Every exit of the Export All handler must go through `respond()` so the panel and stored state finish too. The popup reads the state with `describeExportAllState` (utils.js) and pings the tab with `exportAllStatus`
+- **Legacy output is snapshot-pinned** in `tests/legacy-regression.test.js` — if a snapshot changes, the change touched legacy exports; don't update snapshots without meaning to
 
 ### Chrome vs Firefox API Differences
 - Chrome MV3: `chrome.scripting.executeScript({ target, files })` — accepts file array

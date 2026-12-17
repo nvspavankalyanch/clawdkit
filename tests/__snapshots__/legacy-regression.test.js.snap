@@ -1,0 +1,876 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`legacy chat export — unchanged output > HTML (PDF) 1`] = `
+"<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Legacy artifacts chat</title>
+<style>*,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+:root{
+  --bg:#fefefe;--text:#1c1a17;--muted:#72685e;--border:#e4ded5;
+  --code-bg:#f4f1eb;--accent:#c2603d;--accent2:#9d4c2e;
+}
+/* Theme is baked in via <html data-theme="..."> because Chrome's print engine
+   forces prefers-color-scheme to light — a dark media query never matches in the
+   print preview, so attribute selectors are the only way a dark PDF can render. */
+:root[data-theme="dark"]{
+  color-scheme:dark;
+  --bg:#1a1713;--text:#e8e2d8;--muted:#9a9080;--border:#302822;
+  --code-bg:#252018;--accent:#d77a52;--accent2:#e89068;
+}
+@media(prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#1a1713;--text:#e8e2d8;--muted:#9a9080;--border:#302822;
+    --code-bg:#252018;--accent:#d77a52;--accent2:#e89068;
+  }
+}
+html{background:var(--bg);}
+body{
+  background:var(--bg);color:var(--text);
+  font-family:Georgia,'Times New Roman',serif;
+  font-size:14px;line-height:1.78;
+  max-width:820px;margin:0 auto;padding:0;
+}
+.print-bar{
+  position:sticky;top:0;background:var(--bg);
+  border-bottom:1px solid var(--border);
+  padding:11px 32px;display:flex;align-items:center;gap:14px;
+  font-family:system-ui,sans-serif;font-size:13px;z-index:100;
+}
+.print-bar button{
+  padding:7px 16px;background:var(--accent);color:#fff;
+  border:none;border-radius:8px;cursor:pointer;
+  font-weight:600;font-size:13px;font-family:inherit;
+  transition:background .15s;
+}
+.print-bar button:hover{background:var(--accent2);}
+.print-bar .hint{color:var(--muted);font-size:12px;}
+.conversation{padding:36px 32px 60px;}
+h1{font-size:26px;font-weight:700;letter-spacing:-.02em;margin-bottom:6px;}
+.meta{
+  font-family:system-ui,sans-serif;font-size:12px;color:var(--muted);
+  display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:38px;
+}
+.meta a{color:var(--muted);text-decoration:underline;}
+.sep{opacity:.35;}
+.message{padding:22px 0;border-top:1px solid var(--border);}
+.label{
+  font-family:system-ui,sans-serif;font-size:10.5px;font-weight:700;
+  letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px;
+}
+.label-claude{color:var(--accent);}
+.text-content p{margin-top:.72em;}
+.text-content p:first-child{margin-top:0;}
+pre{
+  background:var(--code-bg);border-radius:7px;padding:14px 16px;
+  margin:12px 0;font-size:12.5px;line-height:1.55;
+  white-space:pre-wrap;word-break:break-word;overflow-x:auto;
+}
+code{
+  font-family:'Courier New',Courier,monospace;font-size:12.5px;
+  background:var(--code-bg);padding:1px 5px;border-radius:3px;
+}
+pre code{background:none;padding:0;font-size:inherit;}
+.thinking{
+  margin:12px 0;padding:12px 16px;
+  border-left:3px solid var(--border);color:var(--muted);
+}
+.thinking-label{
+  font-family:system-ui,sans-serif;font-size:10px;font-weight:700;
+  text-transform:uppercase;letter-spacing:.08em;margin-bottom:6px;
+}
+.attachment{
+  margin:12px 0;padding:10px 14px;background:var(--code-bg);
+  border-radius:7px;font-family:system-ui,sans-serif;font-size:12.5px;
+}
+.att-name{font-weight:600;}
+.att-meta{color:var(--muted);margin-left:8px;font-size:11px;}
+.att-content{margin-top:8px;}
+.artifact{
+  margin:16px 0;border:1px solid var(--border);
+  border-radius:9px;overflow:hidden;
+}
+.artifact-hd{
+  padding:9px 14px;background:var(--code-bg);
+  font-family:system-ui,sans-serif;font-size:11.5px;font-weight:600;
+  border-bottom:1px solid var(--border);
+}
+.artifact-lang{font-weight:400;opacity:.65;}
+.artifact pre{border-radius:0;margin:0;}
+.visual{margin:16px 0;border:1px solid var(--border);border-radius:9px;overflow:hidden;break-inside:avoid;}
+.visual-frame{display:block;width:100%;border:0;background:#FAF9F5;}
+.text-content h2{font-size:20px;font-weight:700;letter-spacing:-.01em;margin:1.1em 0 .35em;}
+.text-content h3{font-size:17px;font-weight:600;margin:1em 0 .3em;}
+.text-content h4{font-size:15px;font-weight:600;margin:.9em 0 .25em;}
+.text-content ul,.text-content ol{margin:.6em 0 .6em 1.5em;padding:0;}
+.text-content li{margin:.2em 0;line-height:1.7;}
+.text-content blockquote{margin:.7em 0;padding:.5em .9em;border-left:3px solid var(--accent);color:var(--muted);font-style:italic;}
+.text-content hr{border:none;border-top:1px solid var(--border);margin:1.2em 0;}
+.text-content table{border-collapse:collapse;width:100%;margin:.8em 0;font-size:13px;}
+.text-content th,.text-content td{border:1px solid var(--border);padding:6px 10px;text-align:left;}
+.text-content th{background:var(--code-bg);font-weight:600;}
+.text-content a{color:var(--accent);text-decoration:underline;}
+.text-content s{opacity:.6;}
+/* Zero the browser page margins so the themed background bleeds to the sheet
+   edge (otherwise dark pages get a mismatched frame from the default white/dark
+   margin band). Text spacing is handled by .conversation padding instead. */
+@page{margin:0;}
+@media print{
+  /* Render backgrounds/borders exactly so code blocks and shaded UI survive
+     into the PDF. Colors follow the user's active theme (dark or light) rather
+     than being overridden — so dark-mode users get a dark PDF, light-mode users
+     get a light PDF. Messages are allowed to break across pages so a very long
+     response doesn't push everything to page 2, leaving page 1 blank. */
+  *,*::before,*::after{-webkit-print-color-adjust:exact!important;print-color-adjust:exact!important;}
+  html,body{background:var(--bg)!important;}
+  .print-bar{display:none!important;}
+  body{max-width:100%;font-size:11pt;}
+  .conversation{padding:16mm 18mm;}
+  pre{font-size:9pt;white-space:pre-wrap;word-break:break-word;}
+  a{color:inherit!important;text-decoration:none;}
+}</style>
+</head>
+<body>
+<div class="print-bar">
+  <button id="cc-print-btn">Print / Save as PDF</button>
+  <span class="hint">In the print dialog, choose <strong>Save as PDF</strong> as the destination.</span>
+</div>
+<div class="conversation">
+  <h1>Legacy artifacts chat</h1>
+  <div class="meta"><span>May 1, 2026</span><span class="sep"> · </span><span>Claude Sonnet 4.5</span><span class="sep"> · </span><a href="https://claude.ai/chat/11111111-2222-3333-4444-555555555555" target="_blank">Open in Claude</a></div>
+  <div class="messages"><div class="message message-user"><div class="label label-user">User</div><div class="content"><div class="text-content"><p>Write me a landing page and a README.</p></div></div></div><div class="message message-claude"><div class="label label-claude">Claude</div><div class="content"><div class="text-content"><p>Here is the page. See also https://claude.ai/chat/11111111-2222-3333-4444-555555555555 and https://claude.site/artifacts/abcdef12-3456-7890-abcd-ef1234567890.</p></div><div class="artifact"><div class="artifact-hd">📦 landing<span class="artifact-lang"> · html</span></div><pre><code>&lt;h1&gt;Hello&lt;/h1&gt;</code></pre></div><div class="artifact"><div class="artifact-hd">📦 README<span class="artifact-lang"> · markdown</span></div><pre><code># Readme
+
+Some **bold** text.</code></pre></div></div></div><div class="message message-user"><div class="label label-user">User</div><div class="content"><div class="text-content"><p>Now an old-style one and a chart.</p></div></div></div><div class="message message-claude"><div class="label label-claude">Claude</div><div class="content"><div class="text-content"><p>Sure.</p><p>Done.</p></div><div class="artifact"><div class="artifact-hd">📦 Notes<span class="artifact-lang"> · markdown</span></div><pre><code>## Notes
+- one</code></pre></div><div class="visual"><div class="artifact-hd">📊 chart<span class="artifact-lang"> · visual</span></div><iframe class="visual-frame" sandbox style="aspect-ratio:100/50;height:auto;" srcdoc="&lt;!DOCTYPE html&gt;&lt;html&gt;&lt;head&gt;&lt;meta charset=&quot;utf-8&quot;&gt;&lt;style&gt;html,body{margin:0;padding:8px;background:#FAF9F5;color:#1A1915;font-family:system-ui,sans-serif}svg{display:block;width:100%;height:auto}
+svg,:root{
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F5F4EF;--color-background-tertiary:#F0EEE5;
+  --color-background-info:#E6F1FB;--color-background-danger:#FCEBEB;--color-background-success:#EAF3DE;--color-background-warning:#FAEEDA;
+  --color-text-primary:#1A1915;--color-text-secondary:#5F5E5A;--color-text-tertiary:#888780;
+  --color-text-info:#0C447C;--color-text-danger:#791F1F;--color-text-success:#27500A;--color-text-warning:#633806;
+  --color-border-primary:rgba(26,25,21,.4);--color-border-secondary:rgba(26,25,21,.3);--color-border-tertiary:rgba(26,25,21,.15);
+  --color-border-info:#378ADD;--color-border-danger:#E24B4A;--color-border-success:#97C459;--color-border-warning:#EF9F27;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif;--font-serif:Georgia,serif;--font-mono:ui-monospace,monospace;
+  --border-radius-md:8px;--border-radius-lg:12px;--border-radius-xl:16px;
+  --p:#1A1915;--s:#5F5E5A;--t:rgba(26,25,21,.15);--bg2:#F5F4EF;--b:rgba(26,25,21,.3);
+}
+svg text{font-family:var(--font-sans);}
+svg .t{font-size:14px;font-weight:400;fill:#1A1915;}
+svg .ts{font-size:12px;font-weight:400;fill:#5F5E5A;}
+svg .th{font-size:14px;font-weight:500;fill:#1A1915;}
+svg .box{fill:#F5F4EF;stroke:rgba(26,25,21,.3);}
+svg .arr{stroke:rgba(26,25,21,.3);stroke-width:1.5;fill:none;}
+svg .leader{stroke:rgba(26,25,21,.15);stroke-width:.5;stroke-dasharray:4 3;fill:none;}
+
+g.c-purple&gt;rect,g.c-purple&gt;circle,g.c-purple&gt;ellipse,rect.c-purple,circle.c-purple,ellipse.c-purple{fill:#EEEDFE;stroke:#534AB7;}
+g.c-purple&gt;text.th,g.c-purple&gt;text.t,g.c-purple&gt;.th,g.c-purple&gt;.t{fill:#3C3489;}
+g.c-purple&gt;text.ts,g.c-purple&gt;.ts{fill:#534AB7;}
+g.c-teal&gt;rect,g.c-teal&gt;circle,g.c-teal&gt;ellipse,rect.c-teal,circle.c-teal,ellipse.c-teal{fill:#E1F5EE;stroke:#0F6E56;}
+g.c-teal&gt;text.th,g.c-teal&gt;text.t,g.c-teal&gt;.th,g.c-teal&gt;.t{fill:#085041;}
+g.c-teal&gt;text.ts,g.c-teal&gt;.ts{fill:#0F6E56;}
+g.c-coral&gt;rect,g.c-coral&gt;circle,g.c-coral&gt;ellipse,rect.c-coral,circle.c-coral,ellipse.c-coral{fill:#FAECE7;stroke:#993C1D;}
+g.c-coral&gt;text.th,g.c-coral&gt;text.t,g.c-coral&gt;.th,g.c-coral&gt;.t{fill:#712B13;}
+g.c-coral&gt;text.ts,g.c-coral&gt;.ts{fill:#993C1D;}
+g.c-pink&gt;rect,g.c-pink&gt;circle,g.c-pink&gt;ellipse,rect.c-pink,circle.c-pink,ellipse.c-pink{fill:#FBEAF0;stroke:#993556;}
+g.c-pink&gt;text.th,g.c-pink&gt;text.t,g.c-pink&gt;.th,g.c-pink&gt;.t{fill:#72243E;}
+g.c-pink&gt;text.ts,g.c-pink&gt;.ts{fill:#993556;}
+g.c-gray&gt;rect,g.c-gray&gt;circle,g.c-gray&gt;ellipse,rect.c-gray,circle.c-gray,ellipse.c-gray{fill:#F1EFE8;stroke:#5F5E5A;}
+g.c-gray&gt;text.th,g.c-gray&gt;text.t,g.c-gray&gt;.th,g.c-gray&gt;.t{fill:#444441;}
+g.c-gray&gt;text.ts,g.c-gray&gt;.ts{fill:#5F5E5A;}
+g.c-blue&gt;rect,g.c-blue&gt;circle,g.c-blue&gt;ellipse,rect.c-blue,circle.c-blue,ellipse.c-blue{fill:#E6F1FB;stroke:#185FA5;}
+g.c-blue&gt;text.th,g.c-blue&gt;text.t,g.c-blue&gt;.th,g.c-blue&gt;.t{fill:#0C447C;}
+g.c-blue&gt;text.ts,g.c-blue&gt;.ts{fill:#185FA5;}
+g.c-green&gt;rect,g.c-green&gt;circle,g.c-green&gt;ellipse,rect.c-green,circle.c-green,ellipse.c-green{fill:#EAF3DE;stroke:#3B6D11;}
+g.c-green&gt;text.th,g.c-green&gt;text.t,g.c-green&gt;.th,g.c-green&gt;.t{fill:#27500A;}
+g.c-green&gt;text.ts,g.c-green&gt;.ts{fill:#3B6D11;}
+g.c-amber&gt;rect,g.c-amber&gt;circle,g.c-amber&gt;ellipse,rect.c-amber,circle.c-amber,ellipse.c-amber{fill:#FAEEDA;stroke:#854F0B;}
+g.c-amber&gt;text.th,g.c-amber&gt;text.t,g.c-amber&gt;.th,g.c-amber&gt;.t{fill:#633806;}
+g.c-amber&gt;text.ts,g.c-amber&gt;.ts{fill:#854F0B;}
+g.c-red&gt;rect,g.c-red&gt;circle,g.c-red&gt;ellipse,rect.c-red,circle.c-red,ellipse.c-red{fill:#FCEBEB;stroke:#A32D2D;}
+g.c-red&gt;text.th,g.c-red&gt;text.t,g.c-red&gt;.th,g.c-red&gt;.t{fill:#791F1F;}
+g.c-red&gt;text.ts,g.c-red&gt;.ts{fill:#A32D2D;}
+&lt;/style&gt;&lt;/head&gt;&lt;body&gt;&lt;svg viewBox=&quot;0 0 100 50&quot; xmlns=&quot;http://www.w3.org/2000/svg&quot;&gt;&lt;style&gt;
+svg,:root{
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F5F4EF;--color-background-tertiary:#F0EEE5;
+  --color-background-info:#E6F1FB;--color-background-danger:#FCEBEB;--color-background-success:#EAF3DE;--color-background-warning:#FAEEDA;
+  --color-text-primary:#1A1915;--color-text-secondary:#5F5E5A;--color-text-tertiary:#888780;
+  --color-text-info:#0C447C;--color-text-danger:#791F1F;--color-text-success:#27500A;--color-text-warning:#633806;
+  --color-border-primary:rgba(26,25,21,.4);--color-border-secondary:rgba(26,25,21,.3);--color-border-tertiary:rgba(26,25,21,.15);
+  --color-border-info:#378ADD;--color-border-danger:#E24B4A;--color-border-success:#97C459;--color-border-warning:#EF9F27;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif;--font-serif:Georgia,serif;--font-mono:ui-monospace,monospace;
+  --border-radius-md:8px;--border-radius-lg:12px;--border-radius-xl:16px;
+  --p:#1A1915;--s:#5F5E5A;--t:rgba(26,25,21,.15);--bg2:#F5F4EF;--b:rgba(26,25,21,.3);
+}
+svg text{font-family:var(--font-sans);}
+svg .t{font-size:14px;font-weight:400;fill:#1A1915;}
+svg .ts{font-size:12px;font-weight:400;fill:#5F5E5A;}
+svg .th{font-size:14px;font-weight:500;fill:#1A1915;}
+svg .box{fill:#F5F4EF;stroke:rgba(26,25,21,.3);}
+svg .arr{stroke:rgba(26,25,21,.3);stroke-width:1.5;fill:none;}
+svg .leader{stroke:rgba(26,25,21,.15);stroke-width:.5;stroke-dasharray:4 3;fill:none;}
+
+g.c-purple&gt;rect,g.c-purple&gt;circle,g.c-purple&gt;ellipse,rect.c-purple,circle.c-purple,ellipse.c-purple{fill:#EEEDFE;stroke:#534AB7;}
+g.c-purple&gt;text.th,g.c-purple&gt;text.t,g.c-purple&gt;.th,g.c-purple&gt;.t{fill:#3C3489;}
+g.c-purple&gt;text.ts,g.c-purple&gt;.ts{fill:#534AB7;}
+g.c-teal&gt;rect,g.c-teal&gt;circle,g.c-teal&gt;ellipse,rect.c-teal,circle.c-teal,ellipse.c-teal{fill:#E1F5EE;stroke:#0F6E56;}
+g.c-teal&gt;text.th,g.c-teal&gt;text.t,g.c-teal&gt;.th,g.c-teal&gt;.t{fill:#085041;}
+g.c-teal&gt;text.ts,g.c-teal&gt;.ts{fill:#0F6E56;}
+g.c-coral&gt;rect,g.c-coral&gt;circle,g.c-coral&gt;ellipse,rect.c-coral,circle.c-coral,ellipse.c-coral{fill:#FAECE7;stroke:#993C1D;}
+g.c-coral&gt;text.th,g.c-coral&gt;text.t,g.c-coral&gt;.th,g.c-coral&gt;.t{fill:#712B13;}
+g.c-coral&gt;text.ts,g.c-coral&gt;.ts{fill:#993C1D;}
+g.c-pink&gt;rect,g.c-pink&gt;circle,g.c-pink&gt;ellipse,rect.c-pink,circle.c-pink,ellipse.c-pink{fill:#FBEAF0;stroke:#993556;}
+g.c-pink&gt;text.th,g.c-pink&gt;text.t,g.c-pink&gt;.th,g.c-pink&gt;.t{fill:#72243E;}
+g.c-pink&gt;text.ts,g.c-pink&gt;.ts{fill:#993556;}
+g.c-gray&gt;rect,g.c-gray&gt;circle,g.c-gray&gt;ellipse,rect.c-gray,circle.c-gray,ellipse.c-gray{fill:#F1EFE8;stroke:#5F5E5A;}
+g.c-gray&gt;text.th,g.c-gray&gt;text.t,g.c-gray&gt;.th,g.c-gray&gt;.t{fill:#444441;}
+g.c-gray&gt;text.ts,g.c-gray&gt;.ts{fill:#5F5E5A;}
+g.c-blue&gt;rect,g.c-blue&gt;circle,g.c-blue&gt;ellipse,rect.c-blue,circle.c-blue,ellipse.c-blue{fill:#E6F1FB;stroke:#185FA5;}
+g.c-blue&gt;text.th,g.c-blue&gt;text.t,g.c-blue&gt;.th,g.c-blue&gt;.t{fill:#0C447C;}
+g.c-blue&gt;text.ts,g.c-blue&gt;.ts{fill:#185FA5;}
+g.c-green&gt;rect,g.c-green&gt;circle,g.c-green&gt;ellipse,rect.c-green,circle.c-green,ellipse.c-green{fill:#EAF3DE;stroke:#3B6D11;}
+g.c-green&gt;text.th,g.c-green&gt;text.t,g.c-green&gt;.th,g.c-green&gt;.t{fill:#27500A;}
+g.c-green&gt;text.ts,g.c-green&gt;.ts{fill:#3B6D11;}
+g.c-amber&gt;rect,g.c-amber&gt;circle,g.c-amber&gt;ellipse,rect.c-amber,circle.c-amber,ellipse.c-amber{fill:#FAEEDA;stroke:#854F0B;}
+g.c-amber&gt;text.th,g.c-amber&gt;text.t,g.c-amber&gt;.th,g.c-amber&gt;.t{fill:#633806;}
+g.c-amber&gt;text.ts,g.c-amber&gt;.ts{fill:#854F0B;}
+g.c-red&gt;rect,g.c-red&gt;circle,g.c-red&gt;ellipse,rect.c-red,circle.c-red,ellipse.c-red{fill:#FCEBEB;stroke:#A32D2D;}
+g.c-red&gt;text.th,g.c-red&gt;text.t,g.c-red&gt;.th,g.c-red&gt;.t{fill:#791F1F;}
+g.c-red&gt;text.ts,g.c-red&gt;.ts{fill:#A32D2D;}
+&lt;/style&gt;&lt;rect width=&quot;10&quot; height=&quot;10&quot;/&gt;&lt;/svg&gt;&lt;/body&gt;&lt;/html&gt;"></iframe></div></div></div><div class="message message-user"><div class="label label-user">User</div><div class="content"><div class="text-content"><p>Thanks</p></div></div></div><div class="message message-claude"><div class="label label-claude">Claude</div><div class="content"><div class="thinking"><div class="thinking-label">Thinking</div>User is happy.</div><div class="text-content"><p>You're welcome!</p></div></div></div></div>
+</div>
+</body>
+</html>"
+`;
+
+exports[`legacy chat export — unchanged output > Markdown 1`] = `
+"# Legacy artifacts chat
+
+## User
+
+Write me a landing page and a README.
+
+## Claude
+
+Here is the page. See also https://claude.ai/chat/11111111-2222-3333-4444-555555555555 and https://claude.site/artifacts/abcdef12-3456-7890-abcd-ef1234567890.
+
+#### 📦 Artifact: landing
+**Type:** code | **Language:** html
+
+\`\`\`html
+<h1>Hello</h1>
+\`\`\`
+
+#### 📦 Artifact: README
+**Type:** document | **Language:** markdown
+
+# Readme
+
+Some **bold** text.
+
+## User
+
+Now an old-style one and a chart.
+
+## Claude
+
+Sure.
+
+Done.
+
+#### 📦 Artifact: Notes
+**Type:** document | **Language:** markdown
+
+## Notes
+- one
+
+#### 📊 Visual: chart
+
+<svg viewBox="0 0 100 50" xmlns="http://www.w3.org/2000/svg"><style>
+svg,:root{
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F5F4EF;--color-background-tertiary:#F0EEE5;
+  --color-background-info:#E6F1FB;--color-background-danger:#FCEBEB;--color-background-success:#EAF3DE;--color-background-warning:#FAEEDA;
+  --color-text-primary:#1A1915;--color-text-secondary:#5F5E5A;--color-text-tertiary:#888780;
+  --color-text-info:#0C447C;--color-text-danger:#791F1F;--color-text-success:#27500A;--color-text-warning:#633806;
+  --color-border-primary:rgba(26,25,21,.4);--color-border-secondary:rgba(26,25,21,.3);--color-border-tertiary:rgba(26,25,21,.15);
+  --color-border-info:#378ADD;--color-border-danger:#E24B4A;--color-border-success:#97C459;--color-border-warning:#EF9F27;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif;--font-serif:Georgia,serif;--font-mono:ui-monospace,monospace;
+  --border-radius-md:8px;--border-radius-lg:12px;--border-radius-xl:16px;
+  --p:#1A1915;--s:#5F5E5A;--t:rgba(26,25,21,.15);--bg2:#F5F4EF;--b:rgba(26,25,21,.3);
+}
+svg text{font-family:var(--font-sans);}
+svg .t{font-size:14px;font-weight:400;fill:#1A1915;}
+svg .ts{font-size:12px;font-weight:400;fill:#5F5E5A;}
+svg .th{font-size:14px;font-weight:500;fill:#1A1915;}
+svg .box{fill:#F5F4EF;stroke:rgba(26,25,21,.3);}
+svg .arr{stroke:rgba(26,25,21,.3);stroke-width:1.5;fill:none;}
+svg .leader{stroke:rgba(26,25,21,.15);stroke-width:.5;stroke-dasharray:4 3;fill:none;}
+
+g.c-purple>rect,g.c-purple>circle,g.c-purple>ellipse,rect.c-purple,circle.c-purple,ellipse.c-purple{fill:#EEEDFE;stroke:#534AB7;}
+g.c-purple>text.th,g.c-purple>text.t,g.c-purple>.th,g.c-purple>.t{fill:#3C3489;}
+g.c-purple>text.ts,g.c-purple>.ts{fill:#534AB7;}
+g.c-teal>rect,g.c-teal>circle,g.c-teal>ellipse,rect.c-teal,circle.c-teal,ellipse.c-teal{fill:#E1F5EE;stroke:#0F6E56;}
+g.c-teal>text.th,g.c-teal>text.t,g.c-teal>.th,g.c-teal>.t{fill:#085041;}
+g.c-teal>text.ts,g.c-teal>.ts{fill:#0F6E56;}
+g.c-coral>rect,g.c-coral>circle,g.c-coral>ellipse,rect.c-coral,circle.c-coral,ellipse.c-coral{fill:#FAECE7;stroke:#993C1D;}
+g.c-coral>text.th,g.c-coral>text.t,g.c-coral>.th,g.c-coral>.t{fill:#712B13;}
+g.c-coral>text.ts,g.c-coral>.ts{fill:#993C1D;}
+g.c-pink>rect,g.c-pink>circle,g.c-pink>ellipse,rect.c-pink,circle.c-pink,ellipse.c-pink{fill:#FBEAF0;stroke:#993556;}
+g.c-pink>text.th,g.c-pink>text.t,g.c-pink>.th,g.c-pink>.t{fill:#72243E;}
+g.c-pink>text.ts,g.c-pink>.ts{fill:#993556;}
+g.c-gray>rect,g.c-gray>circle,g.c-gray>ellipse,rect.c-gray,circle.c-gray,ellipse.c-gray{fill:#F1EFE8;stroke:#5F5E5A;}
+g.c-gray>text.th,g.c-gray>text.t,g.c-gray>.th,g.c-gray>.t{fill:#444441;}
+g.c-gray>text.ts,g.c-gray>.ts{fill:#5F5E5A;}
+g.c-blue>rect,g.c-blue>circle,g.c-blue>ellipse,rect.c-blue,circle.c-blue,ellipse.c-blue{fill:#E6F1FB;stroke:#185FA5;}
+g.c-blue>text.th,g.c-blue>text.t,g.c-blue>.th,g.c-blue>.t{fill:#0C447C;}
+g.c-blue>text.ts,g.c-blue>.ts{fill:#185FA5;}
+g.c-green>rect,g.c-green>circle,g.c-green>ellipse,rect.c-green,circle.c-green,ellipse.c-green{fill:#EAF3DE;stroke:#3B6D11;}
+g.c-green>text.th,g.c-green>text.t,g.c-green>.th,g.c-green>.t{fill:#27500A;}
+g.c-green>text.ts,g.c-green>.ts{fill:#3B6D11;}
+g.c-amber>rect,g.c-amber>circle,g.c-amber>ellipse,rect.c-amber,circle.c-amber,ellipse.c-amber{fill:#FAEEDA;stroke:#854F0B;}
+g.c-amber>text.th,g.c-amber>text.t,g.c-amber>.th,g.c-amber>.t{fill:#633806;}
+g.c-amber>text.ts,g.c-amber>.ts{fill:#854F0B;}
+g.c-red>rect,g.c-red>circle,g.c-red>ellipse,rect.c-red,circle.c-red,ellipse.c-red{fill:#FCEBEB;stroke:#A32D2D;}
+g.c-red>text.th,g.c-red>text.t,g.c-red>.th,g.c-red>.t{fill:#791F1F;}
+g.c-red>text.ts,g.c-red>.ts{fill:#A32D2D;}
+</style><rect width="10" height="10"/></svg>
+
+## User
+
+Thanks
+
+## Claude
+
+### Thinking
+\`\`\`\`
+User is happy.
+\`\`\`\`
+
+You're welcome!
+
+"
+`;
+
+exports[`legacy chat export — unchanged output > Markdown without artifacts 1`] = `
+"# Legacy artifacts chat
+
+## User
+
+Write me a landing page and a README.
+
+## Claude
+
+Here is the page. See also https://claude.ai/chat/11111111-2222-3333-4444-555555555555 and https://claude.site/artifacts/abcdef12-3456-7890-abcd-ef1234567890.
+
+## User
+
+Now an old-style one and a chart.
+
+## Claude
+
+Sure.
+
+Done.
+
+## User
+
+Thanks
+
+## Claude
+
+You're welcome!
+
+"
+`;
+
+exports[`legacy chat export — unchanged output > Obsidian 1`] = `
+"---
+title: "Legacy artifacts chat"
+date: 2026-05-01
+model: claude-sonnet-4-5-20250929
+source: https://claude.ai/chat/11111111-2222-3333-4444-555555555555
+tags: []
+---
+# Legacy artifacts chat
+
+## User
+
+Write me a landing page and a README.
+
+## Claude
+
+Here is the page. See also https://claude.ai/chat/11111111-2222-3333-4444-555555555555 and https://claude.site/artifacts/abcdef12-3456-7890-abcd-ef1234567890.
+
+#### 📦 Artifact: landing
+**Type:** code | **Language:** html
+
+\`\`\`html
+<h1>Hello</h1>
+\`\`\`
+
+#### 📦 Artifact: README
+**Type:** document | **Language:** markdown
+
+# Readme
+
+Some **bold** text.
+
+## User
+
+Now an old-style one and a chart.
+
+## Claude
+
+Sure.
+
+Done.
+
+#### 📦 Artifact: Notes
+**Type:** document | **Language:** markdown
+
+## Notes
+- one
+
+#### 📊 Visual: chart
+
+<svg viewBox="0 0 100 50" xmlns="http://www.w3.org/2000/svg"><style>
+svg,:root{
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F5F4EF;--color-background-tertiary:#F0EEE5;
+  --color-background-info:#E6F1FB;--color-background-danger:#FCEBEB;--color-background-success:#EAF3DE;--color-background-warning:#FAEEDA;
+  --color-text-primary:#1A1915;--color-text-secondary:#5F5E5A;--color-text-tertiary:#888780;
+  --color-text-info:#0C447C;--color-text-danger:#791F1F;--color-text-success:#27500A;--color-text-warning:#633806;
+  --color-border-primary:rgba(26,25,21,.4);--color-border-secondary:rgba(26,25,21,.3);--color-border-tertiary:rgba(26,25,21,.15);
+  --color-border-info:#378ADD;--color-border-danger:#E24B4A;--color-border-success:#97C459;--color-border-warning:#EF9F27;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif;--font-serif:Georgia,serif;--font-mono:ui-monospace,monospace;
+  --border-radius-md:8px;--border-radius-lg:12px;--border-radius-xl:16px;
+  --p:#1A1915;--s:#5F5E5A;--t:rgba(26,25,21,.15);--bg2:#F5F4EF;--b:rgba(26,25,21,.3);
+}
+svg text{font-family:var(--font-sans);}
+svg .t{font-size:14px;font-weight:400;fill:#1A1915;}
+svg .ts{font-size:12px;font-weight:400;fill:#5F5E5A;}
+svg .th{font-size:14px;font-weight:500;fill:#1A1915;}
+svg .box{fill:#F5F4EF;stroke:rgba(26,25,21,.3);}
+svg .arr{stroke:rgba(26,25,21,.3);stroke-width:1.5;fill:none;}
+svg .leader{stroke:rgba(26,25,21,.15);stroke-width:.5;stroke-dasharray:4 3;fill:none;}
+
+g.c-purple>rect,g.c-purple>circle,g.c-purple>ellipse,rect.c-purple,circle.c-purple,ellipse.c-purple{fill:#EEEDFE;stroke:#534AB7;}
+g.c-purple>text.th,g.c-purple>text.t,g.c-purple>.th,g.c-purple>.t{fill:#3C3489;}
+g.c-purple>text.ts,g.c-purple>.ts{fill:#534AB7;}
+g.c-teal>rect,g.c-teal>circle,g.c-teal>ellipse,rect.c-teal,circle.c-teal,ellipse.c-teal{fill:#E1F5EE;stroke:#0F6E56;}
+g.c-teal>text.th,g.c-teal>text.t,g.c-teal>.th,g.c-teal>.t{fill:#085041;}
+g.c-teal>text.ts,g.c-teal>.ts{fill:#0F6E56;}
+g.c-coral>rect,g.c-coral>circle,g.c-coral>ellipse,rect.c-coral,circle.c-coral,ellipse.c-coral{fill:#FAECE7;stroke:#993C1D;}
+g.c-coral>text.th,g.c-coral>text.t,g.c-coral>.th,g.c-coral>.t{fill:#712B13;}
+g.c-coral>text.ts,g.c-coral>.ts{fill:#993C1D;}
+g.c-pink>rect,g.c-pink>circle,g.c-pink>ellipse,rect.c-pink,circle.c-pink,ellipse.c-pink{fill:#FBEAF0;stroke:#993556;}
+g.c-pink>text.th,g.c-pink>text.t,g.c-pink>.th,g.c-pink>.t{fill:#72243E;}
+g.c-pink>text.ts,g.c-pink>.ts{fill:#993556;}
+g.c-gray>rect,g.c-gray>circle,g.c-gray>ellipse,rect.c-gray,circle.c-gray,ellipse.c-gray{fill:#F1EFE8;stroke:#5F5E5A;}
+g.c-gray>text.th,g.c-gray>text.t,g.c-gray>.th,g.c-gray>.t{fill:#444441;}
+g.c-gray>text.ts,g.c-gray>.ts{fill:#5F5E5A;}
+g.c-blue>rect,g.c-blue>circle,g.c-blue>ellipse,rect.c-blue,circle.c-blue,ellipse.c-blue{fill:#E6F1FB;stroke:#185FA5;}
+g.c-blue>text.th,g.c-blue>text.t,g.c-blue>.th,g.c-blue>.t{fill:#0C447C;}
+g.c-blue>text.ts,g.c-blue>.ts{fill:#185FA5;}
+g.c-green>rect,g.c-green>circle,g.c-green>ellipse,rect.c-green,circle.c-green,ellipse.c-green{fill:#EAF3DE;stroke:#3B6D11;}
+g.c-green>text.th,g.c-green>text.t,g.c-green>.th,g.c-green>.t{fill:#27500A;}
+g.c-green>text.ts,g.c-green>.ts{fill:#3B6D11;}
+g.c-amber>rect,g.c-amber>circle,g.c-amber>ellipse,rect.c-amber,circle.c-amber,ellipse.c-amber{fill:#FAEEDA;stroke:#854F0B;}
+g.c-amber>text.th,g.c-amber>text.t,g.c-amber>.th,g.c-amber>.t{fill:#633806;}
+g.c-amber>text.ts,g.c-amber>.ts{fill:#854F0B;}
+g.c-red>rect,g.c-red>circle,g.c-red>ellipse,rect.c-red,circle.c-red,ellipse.c-red{fill:#FCEBEB;stroke:#A32D2D;}
+g.c-red>text.th,g.c-red>text.t,g.c-red>.th,g.c-red>.t{fill:#791F1F;}
+g.c-red>text.ts,g.c-red>.ts{fill:#A32D2D;}
+</style><rect width="10" height="10"/></svg>
+
+## User
+
+Thanks
+
+## Claude
+
+### Thinking
+\`\`\`\`
+User is happy.
+\`\`\`\`
+
+You're welcome!
+
+"
+`;
+
+exports[`legacy chat export — unchanged output > Text 1`] = `
+"User: Write me a landing page and a README.
+
+Claude: Here is the page. See also https://claude.ai/chat/11111111-2222-3333-4444-555555555555 and https://claude.site/artifacts/abcdef12-3456-7890-abcd-ef1234567890.
+
+[Artifact: landing (html)]
+<h1>Hello</h1>
+[End Artifact]
+
+[Artifact: README (markdown)]
+# Readme
+
+Some **bold** text.
+[End Artifact]
+
+User: Now an old-style one and a chart.
+
+Claude: Sure.
+
+Done.
+
+[Artifact: Notes (markdown)]
+## Notes
+- one
+[End Artifact]
+
+[Visual: chart (svg)]
+<svg viewBox="0 0 100 50" xmlns="http://www.w3.org/2000/svg"><style>
+svg,:root{
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F5F4EF;--color-background-tertiary:#F0EEE5;
+  --color-background-info:#E6F1FB;--color-background-danger:#FCEBEB;--color-background-success:#EAF3DE;--color-background-warning:#FAEEDA;
+  --color-text-primary:#1A1915;--color-text-secondary:#5F5E5A;--color-text-tertiary:#888780;
+  --color-text-info:#0C447C;--color-text-danger:#791F1F;--color-text-success:#27500A;--color-text-warning:#633806;
+  --color-border-primary:rgba(26,25,21,.4);--color-border-secondary:rgba(26,25,21,.3);--color-border-tertiary:rgba(26,25,21,.15);
+  --color-border-info:#378ADD;--color-border-danger:#E24B4A;--color-border-success:#97C459;--color-border-warning:#EF9F27;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif;--font-serif:Georgia,serif;--font-mono:ui-monospace,monospace;
+  --border-radius-md:8px;--border-radius-lg:12px;--border-radius-xl:16px;
+  --p:#1A1915;--s:#5F5E5A;--t:rgba(26,25,21,.15);--bg2:#F5F4EF;--b:rgba(26,25,21,.3);
+}
+svg text{font-family:var(--font-sans);}
+svg .t{font-size:14px;font-weight:400;fill:#1A1915;}
+svg .ts{font-size:12px;font-weight:400;fill:#5F5E5A;}
+svg .th{font-size:14px;font-weight:500;fill:#1A1915;}
+svg .box{fill:#F5F4EF;stroke:rgba(26,25,21,.3);}
+svg .arr{stroke:rgba(26,25,21,.3);stroke-width:1.5;fill:none;}
+svg .leader{stroke:rgba(26,25,21,.15);stroke-width:.5;stroke-dasharray:4 3;fill:none;}
+
+g.c-purple>rect,g.c-purple>circle,g.c-purple>ellipse,rect.c-purple,circle.c-purple,ellipse.c-purple{fill:#EEEDFE;stroke:#534AB7;}
+g.c-purple>text.th,g.c-purple>text.t,g.c-purple>.th,g.c-purple>.t{fill:#3C3489;}
+g.c-purple>text.ts,g.c-purple>.ts{fill:#534AB7;}
+g.c-teal>rect,g.c-teal>circle,g.c-teal>ellipse,rect.c-teal,circle.c-teal,ellipse.c-teal{fill:#E1F5EE;stroke:#0F6E56;}
+g.c-teal>text.th,g.c-teal>text.t,g.c-teal>.th,g.c-teal>.t{fill:#085041;}
+g.c-teal>text.ts,g.c-teal>.ts{fill:#0F6E56;}
+g.c-coral>rect,g.c-coral>circle,g.c-coral>ellipse,rect.c-coral,circle.c-coral,ellipse.c-coral{fill:#FAECE7;stroke:#993C1D;}
+g.c-coral>text.th,g.c-coral>text.t,g.c-coral>.th,g.c-coral>.t{fill:#712B13;}
+g.c-coral>text.ts,g.c-coral>.ts{fill:#993C1D;}
+g.c-pink>rect,g.c-pink>circle,g.c-pink>ellipse,rect.c-pink,circle.c-pink,ellipse.c-pink{fill:#FBEAF0;stroke:#993556;}
+g.c-pink>text.th,g.c-pink>text.t,g.c-pink>.th,g.c-pink>.t{fill:#72243E;}
+g.c-pink>text.ts,g.c-pink>.ts{fill:#993556;}
+g.c-gray>rect,g.c-gray>circle,g.c-gray>ellipse,rect.c-gray,circle.c-gray,ellipse.c-gray{fill:#F1EFE8;stroke:#5F5E5A;}
+g.c-gray>text.th,g.c-gray>text.t,g.c-gray>.th,g.c-gray>.t{fill:#444441;}
+g.c-gray>text.ts,g.c-gray>.ts{fill:#5F5E5A;}
+g.c-blue>rect,g.c-blue>circle,g.c-blue>ellipse,rect.c-blue,circle.c-blue,ellipse.c-blue{fill:#E6F1FB;stroke:#185FA5;}
+g.c-blue>text.th,g.c-blue>text.t,g.c-blue>.th,g.c-blue>.t{fill:#0C447C;}
+g.c-blue>text.ts,g.c-blue>.ts{fill:#185FA5;}
+g.c-green>rect,g.c-green>circle,g.c-green>ellipse,rect.c-green,circle.c-green,ellipse.c-green{fill:#EAF3DE;stroke:#3B6D11;}
+g.c-green>text.th,g.c-green>text.t,g.c-green>.th,g.c-green>.t{fill:#27500A;}
+g.c-green>text.ts,g.c-green>.ts{fill:#3B6D11;}
+g.c-amber>rect,g.c-amber>circle,g.c-amber>ellipse,rect.c-amber,circle.c-amber,ellipse.c-amber{fill:#FAEEDA;stroke:#854F0B;}
+g.c-amber>text.th,g.c-amber>text.t,g.c-amber>.th,g.c-amber>.t{fill:#633806;}
+g.c-amber>text.ts,g.c-amber>.ts{fill:#854F0B;}
+g.c-red>rect,g.c-red>circle,g.c-red>ellipse,rect.c-red,circle.c-red,ellipse.c-red{fill:#FCEBEB;stroke:#A32D2D;}
+g.c-red>text.th,g.c-red>text.t,g.c-red>.th,g.c-red>.t{fill:#791F1F;}
+g.c-red>text.ts,g.c-red>.ts{fill:#A32D2D;}
+</style><rect width="10" height="10"/></svg>
+[End Visual]
+
+User: Thanks
+
+[Thinking: Thought process]
+User is happy.
+[End Thinking]
+
+Claude: You're welcome!"
+`;
+
+exports[`legacy chat export — unchanged output > artifact files, every format > json 1`] = `
+[
+  {
+    "content": "<h1>Hello</h1>",
+    "filename": "landing.html",
+  },
+  {
+    "content": "{
+  "title": "README",
+  "language": "markdown",
+  "content": "# Readme\\n\\nSome **bold** text.",
+  "format": "markdown"
+}",
+    "filename": "README.json",
+  },
+  {
+    "content": "{
+  "title": "Notes",
+  "language": "markdown",
+  "content": "## Notes\\n- one",
+  "format": "markdown"
+}",
+    "filename": "Notes.json",
+  },
+  {
+    "content": "<svg viewBox="0 0 100 50" xmlns="http://www.w3.org/2000/svg"><style>
+svg,:root{
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F5F4EF;--color-background-tertiary:#F0EEE5;
+  --color-background-info:#E6F1FB;--color-background-danger:#FCEBEB;--color-background-success:#EAF3DE;--color-background-warning:#FAEEDA;
+  --color-text-primary:#1A1915;--color-text-secondary:#5F5E5A;--color-text-tertiary:#888780;
+  --color-text-info:#0C447C;--color-text-danger:#791F1F;--color-text-success:#27500A;--color-text-warning:#633806;
+  --color-border-primary:rgba(26,25,21,.4);--color-border-secondary:rgba(26,25,21,.3);--color-border-tertiary:rgba(26,25,21,.15);
+  --color-border-info:#378ADD;--color-border-danger:#E24B4A;--color-border-success:#97C459;--color-border-warning:#EF9F27;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif;--font-serif:Georgia,serif;--font-mono:ui-monospace,monospace;
+  --border-radius-md:8px;--border-radius-lg:12px;--border-radius-xl:16px;
+  --p:#1A1915;--s:#5F5E5A;--t:rgba(26,25,21,.15);--bg2:#F5F4EF;--b:rgba(26,25,21,.3);
+}
+svg text{font-family:var(--font-sans);}
+svg .t{font-size:14px;font-weight:400;fill:#1A1915;}
+svg .ts{font-size:12px;font-weight:400;fill:#5F5E5A;}
+svg .th{font-size:14px;font-weight:500;fill:#1A1915;}
+svg .box{fill:#F5F4EF;stroke:rgba(26,25,21,.3);}
+svg .arr{stroke:rgba(26,25,21,.3);stroke-width:1.5;fill:none;}
+svg .leader{stroke:rgba(26,25,21,.15);stroke-width:.5;stroke-dasharray:4 3;fill:none;}
+
+g.c-purple>rect,g.c-purple>circle,g.c-purple>ellipse,rect.c-purple,circle.c-purple,ellipse.c-purple{fill:#EEEDFE;stroke:#534AB7;}
+g.c-purple>text.th,g.c-purple>text.t,g.c-purple>.th,g.c-purple>.t{fill:#3C3489;}
+g.c-purple>text.ts,g.c-purple>.ts{fill:#534AB7;}
+g.c-teal>rect,g.c-teal>circle,g.c-teal>ellipse,rect.c-teal,circle.c-teal,ellipse.c-teal{fill:#E1F5EE;stroke:#0F6E56;}
+g.c-teal>text.th,g.c-teal>text.t,g.c-teal>.th,g.c-teal>.t{fill:#085041;}
+g.c-teal>text.ts,g.c-teal>.ts{fill:#0F6E56;}
+g.c-coral>rect,g.c-coral>circle,g.c-coral>ellipse,rect.c-coral,circle.c-coral,ellipse.c-coral{fill:#FAECE7;stroke:#993C1D;}
+g.c-coral>text.th,g.c-coral>text.t,g.c-coral>.th,g.c-coral>.t{fill:#712B13;}
+g.c-coral>text.ts,g.c-coral>.ts{fill:#993C1D;}
+g.c-pink>rect,g.c-pink>circle,g.c-pink>ellipse,rect.c-pink,circle.c-pink,ellipse.c-pink{fill:#FBEAF0;stroke:#993556;}
+g.c-pink>text.th,g.c-pink>text.t,g.c-pink>.th,g.c-pink>.t{fill:#72243E;}
+g.c-pink>text.ts,g.c-pink>.ts{fill:#993556;}
+g.c-gray>rect,g.c-gray>circle,g.c-gray>ellipse,rect.c-gray,circle.c-gray,ellipse.c-gray{fill:#F1EFE8;stroke:#5F5E5A;}
+g.c-gray>text.th,g.c-gray>text.t,g.c-gray>.th,g.c-gray>.t{fill:#444441;}
+g.c-gray>text.ts,g.c-gray>.ts{fill:#5F5E5A;}
+g.c-blue>rect,g.c-blue>circle,g.c-blue>ellipse,rect.c-blue,circle.c-blue,ellipse.c-blue{fill:#E6F1FB;stroke:#185FA5;}
+g.c-blue>text.th,g.c-blue>text.t,g.c-blue>.th,g.c-blue>.t{fill:#0C447C;}
+g.c-blue>text.ts,g.c-blue>.ts{fill:#185FA5;}
+g.c-green>rect,g.c-green>circle,g.c-green>ellipse,rect.c-green,circle.c-green,ellipse.c-green{fill:#EAF3DE;stroke:#3B6D11;}
+g.c-green>text.th,g.c-green>text.t,g.c-green>.th,g.c-green>.t{fill:#27500A;}
+g.c-green>text.ts,g.c-green>.ts{fill:#3B6D11;}
+g.c-amber>rect,g.c-amber>circle,g.c-amber>ellipse,rect.c-amber,circle.c-amber,ellipse.c-amber{fill:#FAEEDA;stroke:#854F0B;}
+g.c-amber>text.th,g.c-amber>text.t,g.c-amber>.th,g.c-amber>.t{fill:#633806;}
+g.c-amber>text.ts,g.c-amber>.ts{fill:#854F0B;}
+g.c-red>rect,g.c-red>circle,g.c-red>ellipse,rect.c-red,circle.c-red,ellipse.c-red{fill:#FCEBEB;stroke:#A32D2D;}
+g.c-red>text.th,g.c-red>text.t,g.c-red>.th,g.c-red>.t{fill:#791F1F;}
+g.c-red>text.ts,g.c-red>.ts{fill:#A32D2D;}
+</style><rect width="10" height="10"/></svg>",
+    "filename": "visuals/chart.svg",
+  },
+]
+`;
+
+exports[`legacy chat export — unchanged output > artifact files, every format > markdown 1`] = `
+[
+  {
+    "content": "<h1>Hello</h1>",
+    "filename": "landing.html",
+  },
+  {
+    "content": "# Readme
+
+Some **bold** text.",
+    "filename": "README.md",
+  },
+  {
+    "content": "## Notes
+- one",
+    "filename": "Notes.md",
+  },
+  {
+    "content": "<svg viewBox="0 0 100 50" xmlns="http://www.w3.org/2000/svg"><style>
+svg,:root{
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F5F4EF;--color-background-tertiary:#F0EEE5;
+  --color-background-info:#E6F1FB;--color-background-danger:#FCEBEB;--color-background-success:#EAF3DE;--color-background-warning:#FAEEDA;
+  --color-text-primary:#1A1915;--color-text-secondary:#5F5E5A;--color-text-tertiary:#888780;
+  --color-text-info:#0C447C;--color-text-danger:#791F1F;--color-text-success:#27500A;--color-text-warning:#633806;
+  --color-border-primary:rgba(26,25,21,.4);--color-border-secondary:rgba(26,25,21,.3);--color-border-tertiary:rgba(26,25,21,.15);
+  --color-border-info:#378ADD;--color-border-danger:#E24B4A;--color-border-success:#97C459;--color-border-warning:#EF9F27;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif;--font-serif:Georgia,serif;--font-mono:ui-monospace,monospace;
+  --border-radius-md:8px;--border-radius-lg:12px;--border-radius-xl:16px;
+  --p:#1A1915;--s:#5F5E5A;--t:rgba(26,25,21,.15);--bg2:#F5F4EF;--b:rgba(26,25,21,.3);
+}
+svg text{font-family:var(--font-sans);}
+svg .t{font-size:14px;font-weight:400;fill:#1A1915;}
+svg .ts{font-size:12px;font-weight:400;fill:#5F5E5A;}
+svg .th{font-size:14px;font-weight:500;fill:#1A1915;}
+svg .box{fill:#F5F4EF;stroke:rgba(26,25,21,.3);}
+svg .arr{stroke:rgba(26,25,21,.3);stroke-width:1.5;fill:none;}
+svg .leader{stroke:rgba(26,25,21,.15);stroke-width:.5;stroke-dasharray:4 3;fill:none;}
+
+g.c-purple>rect,g.c-purple>circle,g.c-purple>ellipse,rect.c-purple,circle.c-purple,ellipse.c-purple{fill:#EEEDFE;stroke:#534AB7;}
+g.c-purple>text.th,g.c-purple>text.t,g.c-purple>.th,g.c-purple>.t{fill:#3C3489;}
+g.c-purple>text.ts,g.c-purple>.ts{fill:#534AB7;}
+g.c-teal>rect,g.c-teal>circle,g.c-teal>ellipse,rect.c-teal,circle.c-teal,ellipse.c-teal{fill:#E1F5EE;stroke:#0F6E56;}
+g.c-teal>text.th,g.c-teal>text.t,g.c-teal>.th,g.c-teal>.t{fill:#085041;}
+g.c-teal>text.ts,g.c-teal>.ts{fill:#0F6E56;}
+g.c-coral>rect,g.c-coral>circle,g.c-coral>ellipse,rect.c-coral,circle.c-coral,ellipse.c-coral{fill:#FAECE7;stroke:#993C1D;}
+g.c-coral>text.th,g.c-coral>text.t,g.c-coral>.th,g.c-coral>.t{fill:#712B13;}
+g.c-coral>text.ts,g.c-coral>.ts{fill:#993C1D;}
+g.c-pink>rect,g.c-pink>circle,g.c-pink>ellipse,rect.c-pink,circle.c-pink,ellipse.c-pink{fill:#FBEAF0;stroke:#993556;}
+g.c-pink>text.th,g.c-pink>text.t,g.c-pink>.th,g.c-pink>.t{fill:#72243E;}
+g.c-pink>text.ts,g.c-pink>.ts{fill:#993556;}
+g.c-gray>rect,g.c-gray>circle,g.c-gray>ellipse,rect.c-gray,circle.c-gray,ellipse.c-gray{fill:#F1EFE8;stroke:#5F5E5A;}
+g.c-gray>text.th,g.c-gray>text.t,g.c-gray>.th,g.c-gray>.t{fill:#444441;}
+g.c-gray>text.ts,g.c-gray>.ts{fill:#5F5E5A;}
+g.c-blue>rect,g.c-blue>circle,g.c-blue>ellipse,rect.c-blue,circle.c-blue,ellipse.c-blue{fill:#E6F1FB;stroke:#185FA5;}
+g.c-blue>text.th,g.c-blue>text.t,g.c-blue>.th,g.c-blue>.t{fill:#0C447C;}
+g.c-blue>text.ts,g.c-blue>.ts{fill:#185FA5;}
+g.c-green>rect,g.c-green>circle,g.c-green>ellipse,rect.c-green,circle.c-green,ellipse.c-green{fill:#EAF3DE;stroke:#3B6D11;}
+g.c-green>text.th,g.c-green>text.t,g.c-green>.th,g.c-green>.t{fill:#27500A;}
+g.c-green>text.ts,g.c-green>.ts{fill:#3B6D11;}
+g.c-amber>rect,g.c-amber>circle,g.c-amber>ellipse,rect.c-amber,circle.c-amber,ellipse.c-amber{fill:#FAEEDA;stroke:#854F0B;}
+g.c-amber>text.th,g.c-amber>text.t,g.c-amber>.th,g.c-amber>.t{fill:#633806;}
+g.c-amber>text.ts,g.c-amber>.ts{fill:#854F0B;}
+g.c-red>rect,g.c-red>circle,g.c-red>ellipse,rect.c-red,circle.c-red,ellipse.c-red{fill:#FCEBEB;stroke:#A32D2D;}
+g.c-red>text.th,g.c-red>text.t,g.c-red>.th,g.c-red>.t{fill:#791F1F;}
+g.c-red>text.ts,g.c-red>.ts{fill:#A32D2D;}
+</style><rect width="10" height="10"/></svg>",
+    "filename": "visuals/chart.svg",
+  },
+]
+`;
+
+exports[`legacy chat export — unchanged output > artifact files, every format > original 1`] = `
+[
+  {
+    "content": "<h1>Hello</h1>",
+    "filename": "landing.html",
+  },
+  {
+    "content": "# Readme
+
+Some **bold** text.",
+    "filename": "README.md",
+  },
+  {
+    "content": "## Notes
+- one",
+    "filename": "Notes.md",
+  },
+  {
+    "content": "<svg viewBox="0 0 100 50" xmlns="http://www.w3.org/2000/svg"><style>
+svg,:root{
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F5F4EF;--color-background-tertiary:#F0EEE5;
+  --color-background-info:#E6F1FB;--color-background-danger:#FCEBEB;--color-background-success:#EAF3DE;--color-background-warning:#FAEEDA;
+  --color-text-primary:#1A1915;--color-text-secondary:#5F5E5A;--color-text-tertiary:#888780;
+  --color-text-info:#0C447C;--color-text-danger:#791F1F;--color-text-success:#27500A;--color-text-warning:#633806;
+  --color-border-primary:rgba(26,25,21,.4);--color-border-secondary:rgba(26,25,21,.3);--color-border-tertiary:rgba(26,25,21,.15);
+  --color-border-info:#378ADD;--color-border-danger:#E24B4A;--color-border-success:#97C459;--color-border-warning:#EF9F27;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif;--font-serif:Georgia,serif;--font-mono:ui-monospace,monospace;
+  --border-radius-md:8px;--border-radius-lg:12px;--border-radius-xl:16px;
+  --p:#1A1915;--s:#5F5E5A;--t:rgba(26,25,21,.15);--bg2:#F5F4EF;--b:rgba(26,25,21,.3);
+}
+svg text{font-family:var(--font-sans);}
+svg .t{font-size:14px;font-weight:400;fill:#1A1915;}
+svg .ts{font-size:12px;font-weight:400;fill:#5F5E5A;}
+svg .th{font-size:14px;font-weight:500;fill:#1A1915;}
+svg .box{fill:#F5F4EF;stroke:rgba(26,25,21,.3);}
+svg .arr{stroke:rgba(26,25,21,.3);stroke-width:1.5;fill:none;}
+svg .leader{stroke:rgba(26,25,21,.15);stroke-width:.5;stroke-dasharray:4 3;fill:none;}
+
+g.c-purple>rect,g.c-purple>circle,g.c-purple>ellipse,rect.c-purple,circle.c-purple,ellipse.c-purple{fill:#EEEDFE;stroke:#534AB7;}
+g.c-purple>text.th,g.c-purple>text.t,g.c-purple>.th,g.c-purple>.t{fill:#3C3489;}
+g.c-purple>text.ts,g.c-purple>.ts{fill:#534AB7;}
+g.c-teal>rect,g.c-teal>circle,g.c-teal>ellipse,rect.c-teal,circle.c-teal,ellipse.c-teal{fill:#E1F5EE;stroke:#0F6E56;}
+g.c-teal>text.th,g.c-teal>text.t,g.c-teal>.th,g.c-teal>.t{fill:#085041;}
+g.c-teal>text.ts,g.c-teal>.ts{fill:#0F6E56;}
+g.c-coral>rect,g.c-coral>circle,g.c-coral>ellipse,rect.c-coral,circle.c-coral,ellipse.c-coral{fill:#FAECE7;stroke:#993C1D;}
+g.c-coral>text.th,g.c-coral>text.t,g.c-coral>.th,g.c-coral>.t{fill:#712B13;}
+g.c-coral>text.ts,g.c-coral>.ts{fill:#993C1D;}
+g.c-pink>rect,g.c-pink>circle,g.c-pink>ellipse,rect.c-pink,circle.c-pink,ellipse.c-pink{fill:#FBEAF0;stroke:#993556;}
+g.c-pink>text.th,g.c-pink>text.t,g.c-pink>.th,g.c-pink>.t{fill:#72243E;}
+g.c-pink>text.ts,g.c-pink>.ts{fill:#993556;}
+g.c-gray>rect,g.c-gray>circle,g.c-gray>ellipse,rect.c-gray,circle.c-gray,ellipse.c-gray{fill:#F1EFE8;stroke:#5F5E5A;}
+g.c-gray>text.th,g.c-gray>text.t,g.c-gray>.th,g.c-gray>.t{fill:#444441;}
+g.c-gray>text.ts,g.c-gray>.ts{fill:#5F5E5A;}
+g.c-blue>rect,g.c-blue>circle,g.c-blue>ellipse,rect.c-blue,circle.c-blue,ellipse.c-blue{fill:#E6F1FB;stroke:#185FA5;}
+g.c-blue>text.th,g.c-blue>text.t,g.c-blue>.th,g.c-blue>.t{fill:#0C447C;}
+g.c-blue>text.ts,g.c-blue>.ts{fill:#185FA5;}
+g.c-green>rect,g.c-green>circle,g.c-green>ellipse,rect.c-green,circle.c-green,ellipse.c-green{fill:#EAF3DE;stroke:#3B6D11;}
+g.c-green>text.th,g.c-green>text.t,g.c-green>.th,g.c-green>.t{fill:#27500A;}
+g.c-green>text.ts,g.c-green>.ts{fill:#3B6D11;}
+g.c-amber>rect,g.c-amber>circle,g.c-amber>ellipse,rect.c-amber,circle.c-amber,ellipse.c-amber{fill:#FAEEDA;stroke:#854F0B;}
+g.c-amber>text.th,g.c-amber>text.t,g.c-amber>.th,g.c-amber>.t{fill:#633806;}
+g.c-amber>text.ts,g.c-amber>.ts{fill:#854F0B;}
+g.c-red>rect,g.c-red>circle,g.c-red>ellipse,rect.c-red,circle.c-red,ellipse.c-red{fill:#FCEBEB;stroke:#A32D2D;}
+g.c-red>text.th,g.c-red>text.t,g.c-red>.th,g.c-red>.t{fill:#791F1F;}
+g.c-red>text.ts,g.c-red>.ts{fill:#A32D2D;}
+</style><rect width="10" height="10"/></svg>",
+    "filename": "visuals/chart.svg",
+  },
+]
+`;
+
+exports[`legacy chat export — unchanged output > artifact files, every format > text 1`] = `
+[
+  {
+    "content": "<h1>Hello</h1>",
+    "filename": "landing.html",
+  },
+  {
+    "content": "Readme
+
+Some bold text.",
+    "filename": "README.txt",
+  },
+  {
+    "content": "Notes
+- one",
+    "filename": "Notes.txt",
+  },
+  {
+    "content": "<svg viewBox="0 0 100 50" xmlns="http://www.w3.org/2000/svg"><style>
+svg,:root{
+  --color-background-primary:#FFFFFF;--color-background-secondary:#F5F4EF;--color-background-tertiary:#F0EEE5;
+  --color-background-info:#E6F1FB;--color-background-danger:#FCEBEB;--color-background-success:#EAF3DE;--color-background-warning:#FAEEDA;
+  --color-text-primary:#1A1915;--color-text-secondary:#5F5E5A;--color-text-tertiary:#888780;
+  --color-text-info:#0C447C;--color-text-danger:#791F1F;--color-text-success:#27500A;--color-text-warning:#633806;
+  --color-border-primary:rgba(26,25,21,.4);--color-border-secondary:rgba(26,25,21,.3);--color-border-tertiary:rgba(26,25,21,.15);
+  --color-border-info:#378ADD;--color-border-danger:#E24B4A;--color-border-success:#97C459;--color-border-warning:#EF9F27;
+  --font-sans:system-ui,-apple-system,'Segoe UI',sans-serif;--font-serif:Georgia,serif;--font-mono:ui-monospace,monospace;
+  --border-radius-md:8px;--border-radius-lg:12px;--border-radius-xl:16px;
+  --p:#1A1915;--s:#5F5E5A;--t:rgba(26,25,21,.15);--bg2:#F5F4EF;--b:rgba(26,25,21,.3);
+}
+svg text{font-family:var(--font-sans);}
+svg .t{font-size:14px;font-weight:400;fill:#1A1915;}
+svg .ts{font-size:12px;font-weight:400;fill:#5F5E5A;}
+svg .th{font-size:14px;font-weight:500;fill:#1A1915;}
+svg .box{fill:#F5F4EF;stroke:rgba(26,25,21,.3);}
+svg .arr{stroke:rgba(26,25,21,.3);stroke-width:1.5;fill:none;}
+svg .leader{stroke:rgba(26,25,21,.15);stroke-width:.5;stroke-dasharray:4 3;fill:none;}
+
+g.c-purple>rect,g.c-purple>circle,g.c-purple>ellipse,rect.c-purple,circle.c-purple,ellipse.c-purple{fill:#EEEDFE;stroke:#534AB7;}
+g.c-purple>text.th,g.c-purple>text.t,g.c-purple>.th,g.c-purple>.t{fill:#3C3489;}
+g.c-purple>text.ts,g.c-purple>.ts{fill:#534AB7;}
+g.c-teal>rect,g.c-teal>circle,g.c-teal>ellipse,rect.c-teal,circle.c-teal,ellipse.c-teal{fill:#E1F5EE;stroke:#0F6E56;}
+g.c-teal>text.th,g.c-teal>text.t,g.c-teal>.th,g.c-teal>.t{fill:#085041;}
+g.c-teal>text.ts,g.c-teal>.ts{fill:#0F6E56;}
+g.c-coral>rect,g.c-coral>circle,g.c-coral>ellipse,rect.c-coral,circle.c-coral,ellipse.c-coral{fill:#FAECE7;stroke:#993C1D;}
+g.c-coral>text.th,g.c-coral>text.t,g.c-coral>.th,g.c-coral>.t{fill:#712B13;}
+g.c-coral>text.ts,g.c-coral>.ts{fill:#993C1D;}
+g.c-pink>rect,g.c-pink>circle,g.c-pink>ellipse,rect.c-pink,circle.c-pink,ellipse.c-pink{fill:#FBEAF0;stroke:#993556;}
+g.c-pink>text.th,g.c-pink>text.t,g.c-pink>.th,g.c-pink>.t{fill:#72243E;}
+g.c-pink>text.ts,g.c-pink>.ts{fill:#993556;}
+g.c-gray>rect,g.c-gray>circle,g.c-gray>ellipse,rect.c-gray,circle.c-gray,ellipse.c-gray{fill:#F1EFE8;stroke:#5F5E5A;}
+g.c-gray>text.th,g.c-gray>text.t,g.c-gray>.th,g.c-gray>.t{fill:#444441;}
+g.c-gray>text.ts,g.c-gray>.ts{fill:#5F5E5A;}
+g.c-blue>rect,g.c-blue>circle,g.c-blue>ellipse,rect.c-blue,circle.c-blue,ellipse.c-blue{fill:#E6F1FB;stroke:#185FA5;}
+g.c-blue>text.th,g.c-blue>text.t,g.c-blue>.th,g.c-blue>.t{fill:#0C447C;}
+g.c-blue>text.ts,g.c-blue>.ts{fill:#185FA5;}
+g.c-green>rect,g.c-green>circle,g.c-green>ellipse,rect.c-green,circle.c-green,ellipse.c-green{fill:#EAF3DE;stroke:#3B6D11;}
+g.c-green>text.th,g.c-green>text.t,g.c-green>.th,g.c-green>.t{fill:#27500A;}
+g.c-green>text.ts,g.c-green>.ts{fill:#3B6D11;}
+g.c-amber>rect,g.c-amber>circle,g.c-amber>ellipse,rect.c-amber,circle.c-amber,ellipse.c-amber{fill:#FAEEDA;stroke:#854F0B;}
+g.c-amber>text.th,g.c-amber>text.t,g.c-amber>.th,g.c-amber>.t{fill:#633806;}
+g.c-amber>text.ts,g.c-amber>.ts{fill:#854F0B;}
+g.c-red>rect,g.c-red>circle,g.c-red>ellipse,rect.c-red,circle.c-red,ellipse.c-red{fill:#FCEBEB;stroke:#A32D2D;}
+g.c-red>text.th,g.c-red>text.t,g.c-red>.th,g.c-red>.t{fill:#791F1F;}
+g.c-red>text.ts,g.c-red>.ts{fill:#A32D2D;}
+</style><rect width="10" height="10"/></svg>",
+    "filename": "visuals/chart.svg",
+  },
+]
+`;

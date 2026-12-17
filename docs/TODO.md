@@ -6,6 +6,24 @@
 
 ### High Priority 🟠
 
+- **Sessions and Cowork export: what v1.8.0 still leaves out**
+  - **Cowork project memory:** `GET /v1/code/memory/channel/<id>` returned 404 "code memory agent not found" on the test account (no project has memory on), so the success shape is unknown. Add it once an account has some
+  - **Scheduled tasks:** `GET /api/organizations/<org>/cowork/scheduled_tasks` (name, schedule, `persistent_session_id`, `chat_project_id`). Could go in `_cowork_projects/_scheduled_tasks.md`
+  - **Uploaded files in Cowork projects** are listed by name and size only (`attachments[].file_id`); the file download endpoint isn't known yet
+  - **Not tried with real paging:** the test account has 23 sessions (one page) and 32 or fewer timeline messages per project, so `cursor` paging on `/v1/code/sessions` and `/channels/<id>/timeline` is untested against the live API (events paging with `cursor` is verified)
+  - Popup and browse export panels have no toggle yet; it's Options only ("Include Claude Code sessions and Cowork projects")
+  - Never call: `POST /cowork/sessions` (creates a session), any POST under `/v1/code`, anything under `/terminal`, `/client/presence`, `/heartbeat_check`
+
+- **Library artifacts: export remaining content types (steps 4–6; Steps 0 & 3 DONE 2026-12-06)**
+  - v1.5.1 fixed structured detection (`Artifact` `structured_content` + `mcp__Claude_Docs__*`, core `type_slug` map, dual short-ID/UUID deduping, skipping `type.url` false positives) and v1.6.0 shipped Step 3 (**Claude Docs** content export via `artifact-fetch.js`, same-origin `claude.ai`, zero new host permissions, Markdown/DOCX/PDF format choice + toggle in popup/browse/options)
+  - **Step 0 findings (live-verified 2026-12-06; redacted fixtures in `tests/fixtures/new-artifacts/`):**
+    - **Required header:** Every `https://claude.ai/api/frame/*` endpoint requires `X-Frame-CP: go` (+ `credentials: 'include'`); without it, `claude.ai` returns `404 not_found_error`. With it, all `/api/frame/*` endpoints return `200 application/json` same-origin (no new host permissions!).
+    - **Slides & Design (Step 4 — needs `https://*.frame.claudeusercontent.com/*` host permission):** File-based (`project/deck.json` + `project/slides/*.html`; `project/canvas.json` + `project/*.dc.html`) on `https://<UUID>.frame.claudeusercontent.com/_f/<VER>/`. Export menus are 100% client-side. `claudeusercontent.com` sends `CORP: same-origin` and NO `Access-Control-Allow-Origin`, so fetching raw files requires background-script fetch + new host permission (ship in its own release + update `privacy-policy.html`).
+    - **Sheets (Step 5):** Live bongo collaborative doc rendered/exported 100% client-side via WASM (`sheets_core_wasm_bg.wasm`), no `Claude Docs: export` MCP tool → link-only fallback unless bongo sync protocol is implemented.
+    - **Library list (Step 6, same-origin on `claude.ai`):** `GET /api/frame/artifacts?rel=all&empty=exclude&limit=48&org=<ORG_ID>&with_folder=true&through_folders=true&sort=last_viewed` (`X-Frame-CP: go`) returns both `kind: "page"` (new library) and `kind: "snippet"` (legacy). `GET /api/frame/frames?limit=48&org=<ORG_ID>&view=compact` includes `live` version. Note `last_edit.conversation` is only sometimes present, so chat links remain the primary chat↔artifact mapping.
+  - **Step 4: Design and Slides** (separate release adding `https://*.frame.claudeusercontent.com/*` host permission + background fetch + `privacy-policy.html` update). **Step 5: Sheets, Data, Whiteboards, Motion.** **Step 6: "Export my Artifacts library" button** using `/api/frame/artifacts` + `/api/frame/frames`
+  - Out of scope here: legacy `update` edits are never applied and every create/update call becomes its own file (separate legacy bug)
+
 - **Prepare for new model families (e.g. Mythos)**
   - Source of truth: [Anthropic model IDs and versions docs](https://platform.claude.com/docs/en/about-claude/models/model-ids-and-versions)
   - Current `formatModelName` regex in [chrome/utils.js](../chrome/utils.js) hardcodes family ∈ `{sonnet, opus, haiku}` — anything else (e.g. expected `claude-mythos-preview`) falls through to raw-ID display and gets no badge color
@@ -19,6 +37,7 @@
   - Bedrock/Vertex prefixes intentionally out of scope — claude.ai never serves those
 
 - **`DEFAULT_MODEL_TIMELINE` maintenance**
+  - **5.x generation added (v1.4.7)** — claude-opus-5, sonnet-5, fable-5, opus-5-5, sonnet-5-5, fable-5-1 now in timeline
   - Every time claude.ai bumps its default model, add an entry; otherwise old null-model conversations get inferred to a now-stale model
   - Sanity check in [tests/utils.test.js](../tests/utils.test.js) confirms every entry parses cleanly through `formatModelName` (catches typos)
   - Future: consider sourcing from a JSON config file or remote endpoint instead of hardcoded array
@@ -51,6 +70,13 @@
   - Consider whether to design light from scratch rather than tweak — current colors feel like dark-mode values dropped onto a light background
 
 ### Medium Priority 🟡
+
+- **Claude Duet (checked 2026-12-17, nothing to export yet)**
+  - The `/duet` page can't be opened by browser automation, so it was traced through claude.ai's JS instead. The only Duet specific code is routes (`/duet`, `/duet-invite/<code>`, `/claude-duet-waitlist`), analytics events and a "Claude Duet" chat title. No Duet API endpoint exists
+  - The test account has no Duet data: no `is_multiplayer` chats and no channels with members or guests. Its messaging UI ("message from a teammate / team lead / another session") is shared with Cowork projects, so Duet data most likely shows up as channels or sessions (see the High Priority item). Recheck once an account actually uses Duet (Rechecked 2026-12-17 after Duet access was granted: the extension still can't open `/duet`, there is still no Duet API, and the only Duet item is a normal chat already covered by the chat export. Cowork projects are exported since v1.8.0, so Duet data that lands there is covered too)
+
+- **Personal preferences and memory in the popup UI**
+  - Memory export (v1.7.0) is controlled only from Options; consider a toggle in the popup and browse export panels like "Fetch library artifacts"
 
 - **Artifact indicators in browse table**
   - Show icon next to conversation name if it contains artifacts
@@ -156,6 +182,36 @@
 (none currently open)
 
 ## Completed ✅
+
+- **Export All progress outside the popup** (v1.8.1)
+  - Export All already ran in the claude.ai tab, so closing the popup didn't stop it, but all feedback lived in the popup's response callback
+  - content.js `createExportAllRun` shows an on-page panel (Stop and save, beforeunload warning) and sends `exportAllProgress` to background.js, which stores `exportAllState`, sets the toolbar badge, and marks the run stopped when its tab is closed or reloaded
+  - Popup renders the stored state live (`describeExportAllState` in utils.js), pings the tab (`exportAllStatus`) so a state left over from a crash or restart isn't shown as running, and blocks a second start; tests in `tests/export-progress.test.js`
+  - Not covered: Browse page exports still run inside the browse tab and stop if it closes (they already show their own progress bar)
+
+- **Claude Code sessions and Cowork projects export** (v1.8.0)
+  - Export All (popup) and full Browse exports add `_claude_code_sessions/` (one Markdown file per session plus a README index) and `_cowork_projects/` (one folder per project: messages, threads, artifact links, agent log)
+  - All reads are GETs on `claude.ai/v1/code` with `anthropic-version: 2023-06-01`, `anthropic-beta: ccr-byoc-2025-07-29,ccr-triggers-2026-01-30`, `x-organization-uuid`. Sessions `GET /sessions?limit=100`, events `GET /sessions/<id>/events?limit=200` (newest first, `cursor=<next_cursor>`, sorted by `sequence_num`), projects `GET /channels?scope=all`, feed `GET /channels/<id>/timeline`, threads `GET /channels/<id>/threads/<root id>`, artifacts `GET /channels/<id>/artifacts`
+  - Cowork agents reply through `mcp__hearthbot__post_message` / `message_thread` tool calls and wake on `<wake ...>` user turns; the agent log shows those as posts and project events. Project agent sessions are left out of the session list so nothing is exported twice
+  - Duet rechecked 2026-12-17 with Duet access: still no Duet API, and the only Duet item on the account is a normal chat ("Claude Duet channels guide") that the chat export already covers
+  - "Include Claude Code sessions and Cowork projects" toggle in Options (on by default); tests in `tests/code-sessions-export.test.js`
+
+- **Memory export** (v1.7.0)
+  - Export All (popup) and full Browse exports add a `_memory/` folder; project exports add `context/memory/` and link it from `CLAUDE.md`
+  - Covers file based memory (`POST /melange/list` + `/melange/read`), classic memory (`GET /memory`, `?project_uuid=`), and personal preferences (`GET /api/account_profile`)
+  - "Include memory" toggle in Options (on by default); tests in `tests/memory-export.test.js`
+
+- **Library artifacts: structured detection & Claude Docs content export** (v1.5.1 – v1.6.0)
+  - Step 0 live discovery completed on `claude.ai/artifacts`, Docs, Slides, Sheets, Design, and `chat_conversations/...?tree=True`; redacted fixtures saved in `tests/fixtures/new-artifacts/`
+  - v1.5.1: `collectArtifactRefs` parses `Artifact` `structured_content` and `mcp__Claude_Docs__*` tool results, unifies 22-char viewer links + UUIDs, maps exact Anthropic `type_slug` UUIDs, extracts Docs tab IDs (`lids.f`), and ignores `type.url` type-definition UUIDs
+  - v1.6.0: new `artifact-fetch.js` (`resolveArtifactRefs` + `resolveLibraryArtifactsForConversation`) downloads Claude Docs via same-origin `GET /api/frame/<UUID>` + `POST /api/frame/mcp/call` (`X-Frame-CP: go`, cookies, no new host permissions), max 2 concurrent, 15 s timeout, per-export cache, graceful link-only fallback with failure reason in `_library_artifacts.md`
+  - Wired into Chrome + Firefox manifests, `background.js`, `content.js`, `browse.html`/`browse.js` (single, bulk, project), and added persisted "Fetch library artifacts" toggle + Docs format selector (`Markdown`/`DOCX`/`PDF`) in Popup, Browse, and Options
+
+- **Library artifacts: detection and links** (v1.5.0)
+  - `collectArtifactRefs(data)` finds claude.ai/artifact and claude.ai/code/artifact links in assistant messages on the current branch (text, tool input, tool results), one per id; skips content the legacy extractor already exports
+  - `extractArtifactFiles` appends `_library_artifacts.md` when links exist, so every ZIP layout (nested, flat, Export All, browse bulk, project export) carries it and ref-only chats count as having artifacts
+  - Markdown/Obsidian, text and HTML/PDF renderers add a link line where each artifact appeared
+  - Legacy output pinned by snapshot tests in `tests/legacy-regression.test.js`
 
 - **Bookmarks** (v1.2.5)
   - ☆/★ button injected into `[data-testid="human-turn"]` and `[data-testid="ai-turn"]` (fallback: `-inner` variants)

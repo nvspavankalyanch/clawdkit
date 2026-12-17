@@ -1,5 +1,68 @@
 # Changelog
 
+## [1.8.1] - 2026-12-17
+
+### Fixes
+- **Export All progress you can see** - closing the popup never stopped Export All, but it hid all progress. Now a panel at the bottom right of the claude.ai page shows how far along it is (chats, memory, sessions, building the ZIP) and how it ended, and the toolbar icon shows a percentage, then a check mark or "!" when it finishes
+- **Stop and save** - the progress panel has a button that stops fetching more chats and downloads what was exported so far
+- **No more duplicate exports** - reopening the popup during an export shows its live progress and keeps Export All disabled instead of starting a second run
+- **Closing the tab is no longer silent** - the claude.ai page asks before you leave while an export runs, and if its tab is closed or reloaded anyway, the popup says the export stopped and nothing was downloaded
+
+## [1.8.0] - 2026-12-17
+
+### Features
+- **Claude Code sessions export** - Export All now adds a `_claude_code_sessions` folder with every Claude Code session on your account (from claude.ai, the desktop app and VS Code). Each session is one Markdown file with its repository, model and dates at the top, then your prompts, Claude's replies, and each tool call with its result folded away. These sessions aren't in the chat list, so they were missing from exports until now
+- **Cowork projects export** - Export All also adds a `_cowork_projects` folder with one folder per project: the project's messages with attachments and outputs, each thread in its own file, links to the artifacts made there, and the agent's work log
+- **Include Claude Code sessions and Cowork projects option** - a new toggle in Options (on by default). Everything is only read, using your existing claude.ai session with no new permissions
+
+## [1.7.0] - 2026-12-16
+
+### Features
+- **Memory export** - Export All now adds a `_memory` folder with everything Claude remembers about you: each memory file (preferences, areas, people, and so on) in its own Markdown file, a README index grouped by category, your personal preferences from Settings, and classic memory for accounts still on the older memory system. Browse exports that include every chat get the same folder
+- **Project memory in project exports** - project exports now include that project's memory under `context/memory`, linked from `CLAUDE.md`, when the project has any
+- **Include memory option** - a new toggle in Options (on by default) turns memory export off. Memory is only read, never changed, and uses your existing claude.ai session with no new permissions
+
+## [1.6.2] - 2026-12-06
+
+### Fixes
+- **Mythos model badge** — Claude Mythos chats (limited-availability models listed on the Anthropic models overview) now get a colored badge in the browse table instead of an unstyled one, in both light and dark themes
+
+## [1.6.1] - 2026-12-06
+
+### Features
+- **Claude Fable 5.2 support** — chats with no model recorded that were created on or after Nov 9, 2026 are now labeled Claude Fable 5.2 (`claude-fable-5-2`). Fable 5.2, Mythos 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5 are covered by tests for model names and badge colors
+
+## [1.6.0] - 2026-12-06
+
+### Features
+- **Claude Docs library artifact content export** — ZIP exports (single chat, Export All, Browse single/bulk, and Project export, both nested and flat) now download Claude Docs library artifacts directly from `claude.ai` using your active session cookies (`X-Frame-CP: go`, no new host permissions). `_library_artifacts.md` updates with each artifact's resolved type and status (`Exported (<filename>)` or the exact fallback reason on 401/403/404/429/timeout). Other library artifact types (Slides, Design, Sheets, etc.) continue to export as links
+- **Library artifact export controls** — added a "Fetch Docs" / "Fetch library artifacts" toggle (on by default) and Docs format selector (`Markdown`, `Word (.docx)`, `PDF`, Markdown default) across Popup, Browse, and Options, persisted in `chrome.storage.local`
+
+## [1.5.1] - 2026-12-06
+
+### Fixes
+- **Library artifact detection accuracy** — structured parsing of `Artifact` `tool_result` (`structured_content`) and `mcp__Claude_Docs__*` tool results now unifies each artifact's 22-character viewer link and UUID into a single entry (no duplicate rows), maps exact Anthropic `type_slug` UUIDs to real types (`Docs`, `Slides`, `Sheets`, `Design`, `Data`, `Whiteboard`), extracts Docs tab IDs (`lids.f`), and stops treating `structured_content.type.url` type-definition UUIDs as phantom artifacts
+
+## [1.5.0] - 2026-12-05
+
+### Fixes
+- **New library artifacts no longer export as nothing** — artifacts created since Sep 16, 2026 (Docs, Slides, Design, Sheets, Data, Whiteboards, Motion) live in your claude.ai artifacts library, and the chat only links to them, so exports silently dropped them. ClawdKit now detects these links and lists each artifact (title, type, link) in `_library_artifacts.md` inside the artifacts folder of ZIP exports, and adds a link line where the artifact appeared in Markdown, Obsidian, text and PDF exports. Chats whose only artifacts are library links now count as having artifacts in Export All and bulk export. The artifacts' content is not downloaded yet; that comes type by type in later versions. No new permissions
+
+### Tests
+- Snapshot tests pin the export output for legacy (embedded) artifacts so it can't change by accident
+
+## [1.4.8] - 2026-10-23
+
+### Maintenance
+- **claude-haiku-5-5 added to model timeline** — was missing from the 5.x generation entries added in v1.4.7
+
+## [1.4.7] - 2026-10-23
+
+### Maintenance
+- **Model timeline updated for 5.x generation** — added claude-opus-5, claude-sonnet-5, claude-fable-5, claude-opus-5-5, claude-sonnet-5-5, claude-fable-5-1 to `DEFAULT_MODEL_TIMELINE`; null-model conversations created after April 2026 now infer the correct model
+- **New model families** — `mythos` added to `formatModelName` regex and `getModelBadgeClass`; `fable` was already recognised
+- **Context limit updated to 1M tokens** — `CONTEXT_LIMIT_TOKENS` updated from 200k → 1M to match the 5.x generation; token bar scale and tooltip updated accordingly
+
 ## [1.4.4] - 2026-06-12
 
 ### Features

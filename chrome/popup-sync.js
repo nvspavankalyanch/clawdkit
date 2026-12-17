@@ -55,12 +55,57 @@ document.addEventListener('DOMContentLoaded', () => {
 
   syncSeg('seg-format', 'format');
   syncSeg('seg-artifactFormat', 'artifactFormat');
+  syncSeg('seg-docsExportFormat', 'docsExportFormat');
   syncToggle('opt-includeChats', 'includeChats');
   syncToggle('opt-includeThinking', 'includeThinking');
   syncToggle('opt-includeMetadata', 'includeMetadata');
+  syncToggle('opt-fetchLibraryArtifacts', 'fetchLibraryArtifacts');
   syncChip('chip-includeArtifacts', 'includeArtifacts');
   syncChip('chip-extractArtifacts', 'extractArtifacts');
   syncChip('chip-flattenArtifacts', 'flattenArtifacts');
+
+  // Keep clicks on the nested Docs format buttons from toggling the outer Fetch Docs switch
+  const docsFmtSeg = document.getElementById('seg-docsExportFormat');
+  if (docsFmtSeg) {
+    docsFmtSeg.addEventListener('click', (e) => e.stopPropagation());
+    docsFmtSeg.addEventListener('keydown', (e) => e.stopPropagation());
+  }
+
+  // Restore & persist Fetch Docs + Docs format preferences (shared with browse & options)
+  const fetchLibCb = document.getElementById('fetchLibraryArtifacts');
+  const fetchLibOpt = document.getElementById('opt-fetchLibraryArtifacts');
+  const docsFmtSel = document.getElementById('docsExportFormat');
+  function syncDocsFmtVisual() {
+    if (!docsFmtSeg || !fetchLibCb) return;
+    docsFmtSeg.style.opacity = fetchLibCb.checked ? '' : '0.4';
+    docsFmtSeg.style.pointerEvents = fetchLibCb.checked ? '' : 'none';
+  }
+  if (typeof chrome !== 'undefined' && chrome.storage && chrome.storage.local) {
+    chrome.storage.local.get(['fetchLibraryArtifacts', 'docsExportFormat'], (res) => {
+      const enabled = res.fetchLibraryArtifacts !== false;
+      const fmt = res.docsExportFormat || 'markdown';
+      if (fetchLibCb) fetchLibCb.checked = enabled;
+      if (fetchLibOpt) fetchLibOpt.setAttribute('aria-checked', enabled ? 'true' : 'false');
+      if (docsFmtSel) docsFmtSel.value = fmt;
+      if (docsFmtSeg) {
+        docsFmtSeg.querySelectorAll('button').forEach(b => {
+          b.setAttribute('aria-pressed', b.dataset.value === fmt ? 'true' : 'false');
+        });
+      }
+      syncDocsFmtVisual();
+    });
+    if (fetchLibCb) {
+      fetchLibCb.addEventListener('change', () => {
+        chrome.storage.local.set({ fetchLibraryArtifacts: fetchLibCb.checked });
+        syncDocsFmtVisual();
+      });
+    }
+    if (docsFmtSel) {
+      docsFmtSel.addEventListener('change', () => {
+        chrome.storage.local.set({ docsExportFormat: docsFmtSel.value });
+      });
+    }
+  }
 
   // After popup.js's updateCheckboxStates() runs and sets .disabled on hidden checkboxes,
   // reflect that disabled state back onto the visual toggles/chips.
