@@ -2950,6 +2950,55 @@ async function addCodeSessionsToZip(zip, orgId, options = {}) {
   return built;
 }
 
+// ---------------------------------------------------------------------------
+// Export All progress
+//
+// Export All runs in the claude.ai tab's content script, not in the popup, so
+// it keeps going when the popup closes. The content script reports progress to
+// background.js, which keeps it in chrome.storage.local under exportAllState
+// (and on the toolbar badge). The popup reads it back with this helper.
+//
+// State: { status: 'running' | 'done' | 'error' | 'stopped', phase: 'list' |
+// 'chats' | 'memory' | 'sessions' | 'zip', current, total, message, count,
+// warnings, error, startedAt, updatedAt, finishedAt, tabId, seen }
+
+const EXPORT_ALL_STATE_KEY = 'exportAllState';
+const EXPORT_ALL_RECENT_MS = 10 * 60 * 1000;
+
+function exportAllPercent(state) {
+  if (!state || state.status !== 'running' || state.phase !== 'chats') return null;
+  const total = Number(state.total) || 0;
+  if (total <= 0) return null;
+  return Math.max(0, Math.min(99, Math.floor((Number(state.current) || 0) / total * 100)));
+}
+
+// Popup status line for the stored state. Returns null when there's nothing
+// worth showing (no export yet, or the last one ended a while ago).
+function describeExportAllState(state, now = Date.now()) {
+  if (!state || typeof state !== 'object' || !state.status) return null;
+  if (state.status === 'running') {
+    return {
+      running: true,
+      type: 'info',
+      text: `${state.message || 'Export All is running...'} You can close this popup: progress also shows on the claude.ai page. Keep that tab open until the ZIP downloads.`,
+    };
+  }
+  const ended = Date.parse(state.finishedAt || state.updatedAt || '');
+  if (!ended || now - ended > EXPORT_ALL_RECENT_MS) return null;
+  const when = new Date(ended).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  if (state.status === 'done') {
+    if (state.warnings) {
+      return { running: false, type: 'info', text: `Export All finished at ${when}. ${state.warnings}` };
+    }
+    const n = Number(state.count) || 0;
+    return { running: false, type: 'success', text: `Export All finished at ${when}: ${n} conversation${n === 1 ? '' : 's'} exported. The ZIP is in your downloads.` };
+  }
+  if (state.status === 'stopped') {
+    return { running: false, type: 'error', text: `Export All stopped at ${when}. ${state.message || 'The claude.ai tab running it was closed or reloaded.'}` };
+  }
+  return { running: false, type: 'error', text: `Export All failed at ${when}: ${state.error || state.message || 'unknown error'}` };
+}
+
 // Functions are available globally in the browser context
 // In Node (vitest), expose them via module.exports for testing
 if (typeof module !== 'undefined' && module.exports) {
@@ -2988,6 +3037,9 @@ if (typeof module !== 'undefined' && module.exports) {
     buildCodeSessionMarkdown,
     buildCodeSessionsExportFiles,
     addCodeSessionsToZip,
+    EXPORT_ALL_STATE_KEY,
+    exportAllPercent,
+    describeExportAllState,
     DEFAULT_MODEL_TIMELINE,
     inferModel,
     formatModelName,

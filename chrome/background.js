@@ -43,3 +43,72 @@ chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     return true;
   }
 });
+
+// ---------------------------------------------------------------------------
+// Export All progress
+//
+// Export All runs in the claude.ai tab (content.js), so it outlives the popup.
+// The content script reports progress here; we keep it in storage for the
+// popup (exportAllState) and show it on the toolbar badge. If the tab running
+// it is closed or reloaded, the export dies with it, so we record that too.
+
+const badgeApi = chrome.action || chrome.browserAction;
+
+function exportBadgeFor(state) {
+  if (!state) return { text: '' };
+  if (state.status === 'running') {
+    const total = Number(state.total) || 0;
+    if (state.phase === 'chats' && total > 0) {
+      return { text: `${Math.min(99, Math.floor((Number(state.current) || 0) / total * 100))}%`, color: '#d97757' };
+    }
+    return { text: '...', color: '#d97757' };
+  }
+  if (state.seen) return { text: '' };
+  if (state.status === 'done') return { text: '\u2713', color: state.warnings ? '#d29922' : '#2ea043' };
+  return { text: '!', color: '#da3633' };
+}
+
+function showExportBadge(state) {
+  if (!badgeApi) return;
+  const { text, color } = exportBadgeFor(state);
+  try {
+    badgeApi.setBadgeText({ text });
+    if (text && color) badgeApi.setBadgeBackgroundColor({ color });
+  } catch (e) {
+    // badge is a nice-to-have
+  }
+}
+
+chrome.runtime.onMessage.addListener((request, sender) => {
+  if (request.action !== 'exportAllProgress' || !request.state) return;
+  const state = {
+    ...request.state,
+    tabId: sender.tab ? sender.tab.id : null,
+    updatedAt: new Date().toISOString(),
+  };
+  chrome.storage.local.set({ exportAllState: state });
+});
+
+// Badge follows the stored state (also when the popup marks a result as seen)
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === 'local' && changes.exportAllState) showExportBadge(changes.exportAllState.newValue);
+});
+
+function stopExportForTab(tabId, message) {
+  chrome.storage.local.get(['exportAllState'], ({ exportAllState: state }) => {
+    if (!state || state.status !== 'running' || state.tabId !== tabId) return;
+    const now = new Date().toISOString();
+    chrome.storage.local.set({ exportAllState: { ...state, status: 'stopped', message, finishedAt: now, updatedAt: now } });
+  });
+}
+
+chrome.tabs.onRemoved.addListener((tabId) => {
+  stopExportForTab(tabId, 'The claude.ai tab running it was closed, so nothing was downloaded. Start it again and keep that tab open until the ZIP downloads.');
+});
+
+chrome.tabs.onUpdated.addListener((tabId, changeInfo) => {
+  // A full reload or leaving claude.ai; in-app navigation doesn't reload the page
+  if (changeInfo.status === 'loading') {
+    stopExportForTab(tabId, 'The claude.ai tab running it was reloaded or left, so nothing was downloaded. Start it again and keep that tab open until the ZIP downloads.');
+  }
+});

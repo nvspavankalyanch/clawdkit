@@ -183,6 +183,12 @@
 
 ## Completed ✅
 
+- **Export All progress outside the popup** (v1.8.1)
+  - Export All already ran in the claude.ai tab, so closing the popup didn't stop it, but all feedback lived in the popup's response callback
+  - content.js `createExportAllRun` shows an on-page panel (Stop and save, beforeunload warning) and sends `exportAllProgress` to background.js, which stores `exportAllState`, sets the toolbar badge, and marks the run stopped when its tab is closed or reloaded
+  - Popup renders the stored state live (`describeExportAllState` in utils.js), pings the tab (`exportAllStatus`) so a state left over from a crash or restart isn't shown as running, and blocks a second start; tests in `tests/export-progress.test.js`
+  - Not covered: Browse page exports still run inside the browse tab and stop if it closes (they already show their own progress bar)
+
 - **Claude Code sessions and Cowork projects export** (v1.8.0)
   - Export All (popup) and full Browse exports add `_claude_code_sessions/` (one Markdown file per session plus a README index) and `_cowork_projects/` (one folder per project: messages, threads, artifact links, agent log)
   - All reads are GETs on `claude.ai/v1/code` with `anthropic-version: 2023-06-01`, `anthropic-beta: ccr-byoc-2025-07-29,ccr-triggers-2026-01-30`, `x-organization-uuid`. Sessions `GET /sessions?limit=100`, events `GET /sessions/<id>/events?limit=200` (newest first, `cursor=<next_cursor>`, sorted by `sequence_num`), projects `GET /channels?scope=all`, feed `GET /channels/<id>/timeline`, threads `GET /channels/<id>/threads/<root id>`, artifacts `GET /channels/<id>/artifacts`

@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.8.1] - 2026-12-17
+
+### Fixes
+- **Export All progress you can see** - closing the popup never stopped Export All, but it hid all progress. Now a panel at the bottom right of the claude.ai page shows how far along it is (chats, memory, sessions, building the ZIP) and how it ended, and the toolbar icon shows a percentage, then a check mark or "!" when it finishes
+- **Stop and save** - the progress panel has a button that stops fetching more chats and downloads what was exported so far
+- **No more duplicate exports** - reopening the popup during an export shows its live progress and keeps Export All disabled instead of starting a second run
+- **Closing the tab is no longer silent** - the claude.ai page asks before you leave while an export runs, and if its tab is closed or reloaded anyway, the popup says the export stopped and nothing was downloaded
+
 ## [1.8.0] - 2026-12-17
 
 ### Features

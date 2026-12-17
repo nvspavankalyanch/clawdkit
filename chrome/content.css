@@ -76,3 +76,67 @@ body[data-ct-wide] main .mx-auto:not(button):not(nav):not(header) {
     background: #4329B8;
     transform: scale(1.1);
   }
+
+/* Export All progress panel (content.js createExportAllRun) */
+.claude-exporter-progress {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 2147483000;
+  width: 320px;
+  max-width: calc(100vw - 40px);
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: #1f1e1d;
+  color: #f5f4ef;
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.35);
+  font: 13px/1.45 system-ui, -apple-system, 'Segoe UI', sans-serif;
+}
+.claude-exporter-progress-title {
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.claude-exporter-progress-text {
+  word-break: break-word;
+  max-height: 120px;
+  overflow-y: auto;
+}
+.claude-exporter-progress-track {
+  height: 6px;
+  margin: 10px 0 8px;
+  border-radius: 3px;
+  background: rgba(255, 255, 255, 0.15);
+  overflow: hidden;
+}
+.claude-exporter-progress-bar {
+  height: 100%;
+  width: 2%;
+  border-radius: 3px;
+  background: #d97757;
+  transition: width 0.3s ease;
+}
+.claude-exporter-progress[data-status='done'] .claude-exporter-progress-bar { background: #3fb950; }
+.claude-exporter-progress[data-status='error'] .claude-exporter-progress-bar { background: #f85149; }
+.claude-exporter-progress-hint {
+  font-size: 12px;
+  opacity: 0.7;
+}
+.claude-exporter-progress:not([data-status='running']) .claude-exporter-progress-hint { display: none; }
+.claude-exporter-progress-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 10px;
+}
+.claude-exporter-progress-actions button {
+  padding: 5px 12px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.claude-exporter-progress-actions button:hover:not(:disabled) { background: rgba(255, 255, 255, 0.1); }
+.claude-exporter-progress-actions button:disabled { opacity: 0.5; cursor: default; }
+.claude-exporter-progress-actions button[hidden] { display: none; }
