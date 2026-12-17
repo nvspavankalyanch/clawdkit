@@ -48,9 +48,9 @@ describe('uninstall feedback URL', () => {
     expect(url.searchParams.get('id')).toBe('{34bb82f0-c047-4c69-bee3-7109585e3948}');
   });
 
-  it('both browsers point at the same deployed form', () => {
+  it('both browsers point at the feedback page on GitHub Pages', () => {
     const grab = (b) => fs.readFileSync(path.join(root, b, 'background.js'), 'utf8').match(/UNINSTALL_FEEDBACK_URL = '([^']+)'/)[1];
     expect(grab('firefox')).toBe(grab('chrome'));
-    expect(grab('chrome')).toMatch(/^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/);
+    expect(grab('chrome')).toBe('https://nvspavankalyanch.github.io/clawdkit/docs/feedback.html');
   });
 });

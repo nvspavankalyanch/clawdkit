@@ -121,14 +121,15 @@ chrome.runtime.onInstalled.addListener(() => {
   });
 });
 
-// Uninstall feedback form (Google Apps Script web app, source in tools/uninstall-feedback).
+// Uninstall feedback form: a page on the ClawdKit GitHub Pages site (docs/feedback.html)
+// that saves answers through a Google Apps Script endpoint (tools/uninstall-feedback).
 // The browser opens it after someone removes ClawdKit. The URL only carries the
 // version, the browser and the extension ID: nothing about the user or their chats.
-const UNINSTALL_FEEDBACK_URL = 'https://script.google.com/macros/s/AKfycbzkBFGzR3hKEk0l9feD3OkflBz9hHm7RCY32onKgXjGTVE0JKy9S_QlBtB4HJvEa9Do/exec';
+const UNINSTALL_FEEDBACK_URL = 'https://nvspavankalyanch.github.io/clawdkit/docs/feedback.html';
 
 function setUninstallFeedbackUrl() {
   if (!chrome.runtime.setUninstallURL) return;
-  if (!/^https:\/\/script\.google\.com\/macros\/s\/[\w-]{20,}\/exec$/.test(UNINSTALL_FEEDBACK_URL)) return;
+  if (!/^https:\/\/[\w.-]+\/[\w./-]+\.html$/.test(UNINSTALL_FEEDBACK_URL)) return;
   const isFirefox = chrome.runtime.getURL('').startsWith('moz-extension://');
   const params = new URLSearchParams({
     v: chrome.runtime.getManifest().version,

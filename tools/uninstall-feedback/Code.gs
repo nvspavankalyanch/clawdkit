@@ -1,11 +1,11 @@
-// ClawdKit uninstall feedback form (Google Apps Script web app)
+// ClawdKit uninstall feedback endpoint (Google Apps Script web app)
 //
-// The extension opens this page when someone removes it
-// (chrome.runtime.setUninstallURL). The URL only carries the extension
-// version, the browser and the extension ID. Answers go to a Google Sheet
-// owned by the script owner, created on the first submit (or by running setup).
+// The form itself lives on GitHub Pages (docs/feedback.html + docs/feedback.js).
+// It POSTs a JSON body here and this script appends one row to a private
+// Google Sheet owned by the script owner (created on first use, or by setup).
 //
 // Deploy: Deploy > New deployment > Web app, Execute as: Me, Who has access: Anyone.
+// To update without changing the URL: Deploy > Manage deployments > Edit > Version: New version.
 
 const SHEET_ID_PROP = 'FEEDBACK_SHEET_ID';
 const HEADERS = ['Time', 'Version', 'Browser', 'Reasons', 'Details', 'Email'];
@@ -19,30 +19,36 @@ const REASONS = [
   'Privacy or security worries',
   'Other',
 ];
+const MAX_PER_MINUTE = 30; // across everyone, a cheap brake on spam
 
-function doGet(e) {
-  const p = (e && e.parameter) || {};
-  const t = HtmlService.createTemplateFromFile('Index');
-  // Only allow the characters these values can really contain
-  t.version = /^[0-9.]{1,20}$/.test(p.v || '') ? p.v : '';
-  t.browser = /^(chrome|firefox)$/.test(p.b || '') ? p.b : '';
-  t.extId = /^[A-Za-z0-9{}@._-]{1,64}$/.test(p.id || '') ? p.id : '';
-  t.meta = JSON.stringify({ version: t.version, browser: t.browser, extId: t.extId });
-  t.reasons = REASONS;
-  return t.evaluate()
-    .setTitle('ClawdKit: help us improve')
-    .addMetaTag('viewport', 'width=device-width, initial-scale=1');
+// Health check, so opening the URL in a browser shows something sensible
+function doGet() {
+  return json_({ ok: true, service: 'ClawdKit feedback endpoint' });
 }
 
-// Called from the page with google.script.run
-function submitFeedback(form) {
+// The GitHub Pages form sends JSON as text/plain (a simple request, no preflight)
+function doPost(e) {
+  try {
+    const body = (e && e.postData && e.postData.contents) || '';
+    if (body.length > 20000) throw new Error('That message is too long.');
+    let form;
+    try { form = JSON.parse(body); } catch (err) { throw new Error('Could not read the form.'); }
+    submitFeedback_(form);
+    return json_({ ok: true });
+  } catch (err) {
+    return json_({ ok: false, error: String((err && err.message) || err) });
+  }
+}
+
+function submitFeedback_(form) {
   form = form || {};
-  if (form.website) return { ok: true }; // honeypot filled in: a bot, drop it quietly
+  if (form.website) return; // honeypot filled in: a bot, drop it quietly
   const reasons = [].concat(form.reasons || []).filter(r => REASONS.indexOf(r) !== -1);
   const details = clean_(form.details, 3000, true);
   const email = clean_(form.email, 200);
   if (!reasons.length && !details) throw new Error('Pick a reason or write a few words first.');
   if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) throw new Error("That email address doesn't look right.");
+  rateLimit_();
 
   const lock = LockService.getScriptLock();
   lock.waitLock(10000);
@@ -58,7 +64,14 @@ function submitFeedback(form) {
   } finally {
     lock.releaseLock();
   }
-  return { ok: true };
+}
+
+function rateLimit_() {
+  const cache = CacheService.getScriptCache();
+  const key = 'rate_' + Math.floor(Date.now() / 60000);
+  const count = Number(cache.get(key) || 0) + 1;
+  cache.put(key, String(count), 120);
+  if (count > MAX_PER_MINUTE) throw new Error('Lots of feedback is arriving right now. Please try again in a minute.');
 }
 
 // Run once from the editor to create the sheet and see its link in the log
@@ -84,6 +97,10 @@ function sheet_() {
     sh.setColumnWidth(5, 480);
   }
   return ss.getSheets()[0];
+}
+
+function json_(obj) {
+  return ContentService.createTextOutput(JSON.stringify(obj)).setMimeType(ContentService.MimeType.JSON);
 }
 
 // Trim, cap the length and strip control characters (keeps line breaks when asked)
