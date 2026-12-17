@@ -183,6 +183,8 @@
 
 ## Completed ✅
 
+- **Uninstall feedback form** (v1.8.3): Google Apps Script web app in tools/uninstall-feedback, opened with runtime.setUninstallURL, answers go to a private Sheet
+
 - **Rate and GitHub star prompt** (v1.8.2): popup card with usage gates, snooze and never-ask, plus permanent links in Options
 
 - **Export All progress outside the popup** (v1.8.1)
